@@ -129,7 +129,7 @@ export function MetricsDashboard() {
                 {projectName}
               </span>
             </h1>
-            <p className="text-[10px] text-muted-foreground">Grafana & Prometheus Live Simulation Metrics Dashboard</p>
+            <p className="text-[10px] text-muted-foreground">Live metrics of the simulated system</p>
           </div>
         </div>
 

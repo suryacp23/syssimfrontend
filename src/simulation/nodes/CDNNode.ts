@@ -1,74 +1,15 @@
-import { BaseNode } from './BaseNode';
-import { SimEvent } from '../types/Event';
-import { SimRequest } from '../request/SimRequest';
 import { RequestState } from '../request/RequestState';
-import { SimulationEngine } from '../engine/SimulationEngine';
-import { MetricsAggregator } from '@/metrics/aggregator/MetricsAggregator';
+import type { SimRequest } from '../request/SimRequest';
+import { WorkerNode } from './WorkerNode';
 
-export class CDNNode extends BaseNode {
-  private processingTime = 10;
-
-  constructor(nodeId: string, engine: SimulationEngine) {
-    super(nodeId, engine);
-  }
-
-  public receive(event: SimEvent, request: SimRequest): void {
-    if (event.type === 'NODE_ARRIVE' || event.type === 'NODE_RECEIVED') {
-      this.log(request, 'Arrived at CDN Edge.');
-      this.process(request);
-    } else if (event.type === 'NODE_COMPLETE' && event.data?.callback) {
-      event.data.callback();
-    }
-  }
-
-  protected process(request: SimRequest): void {
-    request.status = RequestState.PROCESSING;
-    const completeTime = this.engine.getVirtualTime() + this.processingTime;
-    this.engine.scheduleEvent({
-      id: `evt-cdn-complete-${request.id}-${this.nodeId}-${completeTime}`,
-      time: completeTime,
-      type: 'NODE_COMPLETE',
-      requestId: request.id,
-      nodeId: this.nodeId,
-      data: { callback: () => this.complete(request) },
-    });
-  }
-
-  protected complete(request: SimRequest): void {
-    const isHit = this.engine.getCacheDecision(request.id);
-    this.recordNodeMetrics(this.processingTime, request);
-    const nodeName = this.engine.getNodeName(this.nodeId);
-
-    if (isHit) {
-      this.log(request, `CDN Cache Hit! Serving asset from edge (+${this.processingTime}ms).`);
-      request.cacheHit = true;
-      MetricsAggregator.addEvent({
-        type: 'CacheHit',
-        nodeId: this.nodeId,
-        nodeName,
-        nodeType: 'cdn',
-        timestamp: this.engine.getVirtualTime(),
-      });
-      this.completeNodeRequest(request, RequestState.COMPLETED, 'Served from CDN.');
-    } else {
-      this.log(request, `CDN Cache Miss! Forwarding to origin (+${this.processingTime}ms).`);
-      MetricsAggregator.addEvent({
-        type: 'CacheMiss',
-        nodeId: this.nodeId,
-        nodeName,
-        nodeType: 'cdn',
-        timestamp: this.engine.getVirtualTime(),
-      });
-      this.forward(request);
-    }
-  }
-
-  protected forward(request: SimRequest): void {
-    if (this.outgoingLinks.length === 0) {
-      this.completeNodeRequest(request, RequestState.FAILED, 'CDN Miss but no origin configured.');
+export class CDNNode extends WorkerNode {
+  protected next(request: SimRequest): void {
+    if (this.isCacheHit(request)) {
+      this.finish(request, RequestState.COMPLETED, 'Served from CDN.');
       return;
     }
-
-    this.outgoingLinks[0].transmit(request);
+    const origin = this.outgoingLinks[0];
+    if (origin) origin.transmit(request);
+    else this.finish(request, RequestState.FAILED, 'CDN miss, and no origin is connected.');
   }
 }

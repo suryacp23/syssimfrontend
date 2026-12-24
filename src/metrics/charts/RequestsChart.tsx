@@ -39,7 +39,7 @@ export function RequestsChart({ completed, failed, active }: RequestsChartProps)
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%" minHeight={200}>
-            <BarChart data={data} layout="vertical" margin={{ top: 5, right: 15, left: -10, bottom: 5 }}>
+            <BarChart data={data} layout="vertical" margin={{ top: 5, right: 15, left: 10, bottom: 5 }}>
             <XAxis type="number" stroke="currentColor" className="text-muted-foreground/80" hide />
             <YAxis 
               type="category" 

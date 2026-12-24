@@ -7,23 +7,17 @@ An interactive, visual distributed system design and simulation platform. Design
 ## 🚀 Features
 
 - **Interactive Canvas**: Drag-and-drop system design components powered by `@xyflow/react` (React Flow).
-- **Realistic Component Nodes**:
-  - **Client**: Traffic generators with customizable load patterns (constant, spike, sine wave, ramp).
-  - **API Gateway / Service**: Request validation, processing latency, rate limiting, and routing.
-  - **Load Balancer**: Round-robin, least-connections, and random distribution algorithms.
-  - **Redis / Cache**: In-memory caching with configurable TTL, cache hit/miss latency, and eviction policies.
-  - **Message Broker / Queue**: Asynchronous message processing (Kafka, RabbitMQ semantics).
-  - **Databases**: Relational and NoSQL database query execution simulation with connection pooling and storage metrics.
+- **Component Nodes**: client, API server, load balancer, Redis cache, queue, Kafka, CDN and database. Processing time, instance size, cache hit rate and network latency per edge are all adjustable.
+- **Load Generation**: virtual users that each send about one request a second, with constant, ramp-up, spike and wave patterns.
+- **Load Balancing**: round robin, weighted round robin (by instance size and replicas), least connections and random. Servers that are down are skipped.
 - **Discrete Event Simulation Engine**:
-  - Virtual clock simulation engine with priority event queue.
-  - Real-time packet routing, latency calculation, and bandwidth simulation.
-  - Dedicated Web Worker execution for high-performance simulation without blocking UI rendering.
-- **Chaos & Failure Engineering**:
-  - Node crashes, network partition, latency spikes, and packet drop injection.
-  - Circuit breakers, timeout handlers, and exponential backoff retry policies.
-- **Real-Time Analytics & Observability**:
-  - Live charts for throughput (RPS), p50/p95/p99 latency, error rates, and resource utilization (CPU/Memory).
-  - End-to-end request timeline tracing and logs inspection.
+  - A binary min-heap event queue and a virtual clock, so results do not depend on the speed of the browser.
+  - Limited workers and a bounded waiting line per node, so overload shows up as waiting, then dropped requests.
+  - Seeded random numbers: the same diagram and settings always give the same result.
+- **Chaos & Resilience**: crashed servers, databases, caches and queues, network delay and packet loss, against timeouts, retries with exponential backoff and jitter, and a circuit breaker per node.
+- **Auto-scaling**: replicas follow CPU use or queue depth, with cooldowns and an estimated monthly cost.
+- **Metrics**: throughput, median, p95 and p99 latency, cache hit ratio, per-node statistics, request traces, and recommendations at the end of a run.
+- **Export**: Docker Compose, Kubernetes manifests and a k6 load test.
 - **Project Management**: Save, load, duplicate, and manage system architectures.
 
 ---
@@ -34,7 +28,8 @@ An interactive, visual distributed system design and simulation platform. Design
 - **Visual Graph / Canvas**: [@xyflow/react](https://reactflow.dev/)
 - **State Management**: [Zustand](https://github.com/pmndrs/zustand)
 - **Styling**: Tailwind CSS & Lucide Icons
-- **Simulation**: Custom Discrete Event Simulation (DES) Engine + Web Workers
+- **Simulation**: Custom Discrete Event Simulation (DES) Engine
+- **Tests**: Vitest (`npm test`)
 - **Language**: TypeScript
 
 ---
@@ -79,19 +74,18 @@ src/
 │   ├── failure/          # Chaos engineering and failure panels
 │   ├── scaling/          # Auto-scaling and load configuration
 │   └── ui/               # Reusable UI primitives
-├── hooks/                # Custom React hooks (useSimulation, useWorker)
+├── hooks/                # Custom React hooks (useSimulation, useMetrics)
 ├── metrics/              # Metrics dashboard and request history
 ├── simulation/           # Simulation core engine
-│   ├── database/         # Database simulation models
-│   ├── engine/           # Event queue, virtual clock, router, engine
-│   ├── failure/          # Circuit breaker, retry policy, timeout handler
-│   ├── load/             # Traffic generation and resource management
+│   ├── engine/           # Event queue, virtual clock, seeded random numbers, engine
+│   ├── failure/          # Circuit breaker, retry backoff, node health
+│   ├── load/             # Traffic patterns, capacity, load balancing, cost
 │   ├── network/          # Network latency and packet models
 │   ├── nodes/            # Node-specific handlers (Client, API, Redis, DB, etc.)
 │   ├── request/          # Request generation and tracking
+│   ├── scheduler/        # Worker pool with a bounded queue
 │   └── types/            # TypeScript models and interfaces
-├── store/                # Zustand state stores (canvas, simulation, failure, metrics)
-└── workers/              # Dedicated Web Workers for simulation execution
+└── store/                # Zustand state stores (canvas, simulation, failure, metrics)
 ```
 
 ---

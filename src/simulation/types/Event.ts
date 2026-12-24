@@ -1,18 +1,16 @@
 export interface SimEventData {
   animId?: string;
-  reason?: string;
   callback?: () => void;
 }
 
 export type SimEventType =
-  | 'REQUEST_START'
   | 'REQUEST_CREATED'
+  | 'REQUEST_RETRY'
+  | 'REQUEST_TIMEOUT'
   | 'NODE_ARRIVE'
-  | 'NODE_RECEIVED'
   | 'NODE_COMPLETE'
-  | 'EDGE_TRAVEL'
-  | 'REQUEST_COMPLETED'
-  | 'REQUEST_FAILED';
+  | 'QUEUE_TIMEOUT'
+  | 'EDGE_TRAVEL';
 
 export interface SimEvent {
   id: string;
@@ -21,6 +19,7 @@ export interface SimEvent {
   requestId: string;
   nodeId?: string;
   edgeId?: string;
-  targetNodeId?: string;
+  /** The try this event belongs to. Events left over from an earlier try are ignored. */
+  attempt?: number;
   data?: SimEventData;
 }

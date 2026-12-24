@@ -1,80 +1,19 @@
-import { BaseNode } from './BaseNode';
-import { SimEvent } from '../types/Event';
-import { SimRequest } from '../request/SimRequest';
+import type { SimulationEngine } from '../engine/SimulationEngine';
 import { RequestState } from '../request/RequestState';
-import { ConnectionPool } from '../database/ConnectionPool';
-import { SimulationEngine } from '../engine/SimulationEngine';
+import type { SimRequest } from '../request/SimRequest';
+import { WorkerNode, type NodeSettings } from './WorkerNode';
 
-export class DatabaseNode extends BaseNode {
-  private connectionPool: ConnectionPool;
-  private queryTime: number;
-  private baseConnections: number;
+/** A query gives up when no connection comes free in this time. */
+const CONNECTION_TIMEOUT_MS = 5000;
 
-  constructor(
-    nodeId: string,
-    engine: SimulationEngine,
-    maxConnections: number = 10,
-    queryTime: number = 300
-  ) {
-    super(nodeId, engine);
-    this.baseConnections = maxConnections;
-    this.connectionPool = new ConnectionPool(nodeId, engine, maxConnections);
-    this.queryTime = queryTime;
+export class DatabaseNode extends WorkerNode {
+  constructor(nodeId: string, engine: SimulationEngine, settings: NodeSettings) {
+    super(nodeId, engine, settings, CONNECTION_TIMEOUT_MS);
   }
 
-  public override setReplicas(replicas: number): void {
-    this.connectionPool.setMaxConnections(this.baseConnections * Math.max(1, replicas));
-  }
-
-  public override getMetrics(): { cpuUtilization: number; queued: number } {
-    const active = this.connectionPool.getActiveConnections();
-    const max = this.connectionPool.getMaxConnections();
-    return {
-      cpuUtilization: max > 0 ? (active / max) * 100 : 0,
-      queued: this.connectionPool.getQueueLength(),
-    };
-  }
-
-  public receive(event: SimEvent, request: SimRequest): void {
-    if (event.type === 'NODE_ARRIVE' || event.type === 'NODE_RECEIVED') {
-      this.log(request, 'Arrived at Database Server.');
-      this.process(request);
-    } else if (event.type === 'NODE_COMPLETE' && event.data?.callback) {
-      event.data.callback();
-    }
-  }
-
-  protected process(request: SimRequest): void {
-    const acquired = this.connectionPool.acquire(request, this.queryTime, (req) => {
-      this.complete(req);
-    });
-
-    if (acquired) {
-      request.status = RequestState.PROCESSING;
-      this.log(request, 'Executing query at Database.');
-    } else {
-      request.status = RequestState.QUEUED;
-      this.log(request, 'Waiting for Database Connection. Pool exhausted.');
-    }
-  }
-
-  protected complete(request: SimRequest): void {
-    this.log(request, `Database query completed (+${this.queryTime}ms).`);
-    this.recordNodeMetrics(this.queryTime, request);
-    this.connectionPool.release();
-    this.forward(request);
-  }
-
-  protected forward(request: SimRequest): void {
-    if (this.outgoingLinks.length === 0) {
-      this.completeNodeRequest(
-        request,
-        RequestState.COMPLETED,
-        'Completed at Database. Returning response to client.'
-      );
-      return;
-    }
-
-    this.outgoingLinks[0].transmit(request);
+  protected next(request: SimRequest): void {
+    const link = this.outgoingLinks[0];
+    if (link) link.transmit(request);
+    else this.finish(request, RequestState.COMPLETED, 'Completed at Database.');
   }
 }

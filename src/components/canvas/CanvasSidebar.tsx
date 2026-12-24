@@ -1,7 +1,7 @@
 "use client";
 
 import React from 'react';
-import { MonitorSmartphone, Server, Database, Container, Box, Network } from 'lucide-react';
+import { MonitorSmartphone, Server, Database, Container, Box, Network, Globe, Layers } from 'lucide-react';
 import { SystemNodeType } from '@/types/node';
 
 interface SidebarItemProps {
@@ -17,6 +17,8 @@ const SIDEBAR_ITEMS: SidebarItemProps[] = [
   { type: 'database', label: 'Database', icon: <Database className="w-5 h-5 text-indigo-500" /> },
   { type: 'redis', label: 'Redis', icon: <Container className="w-5 h-5 text-red-500" /> },
   { type: 'queue', label: 'Queue', icon: <Box className="w-5 h-5 text-orange-500" /> },
+  { type: 'kafka', label: 'Kafka', icon: <Layers className="w-5 h-5 text-amber-600" /> },
+  { type: 'cdn', label: 'CDN', icon: <Globe className="w-5 h-5 text-cyan-500" /> },
 ];
 
 export function CanvasSidebar() {

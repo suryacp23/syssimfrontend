@@ -6,22 +6,18 @@ import { useCanvasStore } from '@/store/canvasStore';
 import { useSimulationStore } from '@/store/simulationStore';
 import { useScalingStore } from '@/store/scalingStore';
 import { simulatorInstance } from '@/simulation/engine/SimulationEngine';
-import { resourceManagerInstance } from '@/simulation/load/ResourceManager';
+import { getCapacity } from '@/simulation/load/ResourceManager';
+import {
+  DEFAULT_CACHE_HIT_RATE,
+  DEFAULT_EDGE_LATENCY_MS,
+  DEFAULT_PROCESSING_MS,
+  numberSetting,
+} from '@/simulation/load/defaults';
 import { InstanceSize } from '@/types/node';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Trash2 } from 'lucide-react';
-
-const DEFAULT_LATENCY: Record<string, number> = {
-  client: 0,
-  api: 15,
-  database: 50,
-  redis: 2,
-  kafka: 5,
-  queue: 5,
-  loadBalancer: 1,
-};
 
 export function NodeProperties() {
   const isRunning = useSimulationStore((state) => state.isRunning);
@@ -56,7 +52,7 @@ export function NodeProperties() {
   const width = selectedNode?.data.width ?? 150;
   const height = selectedNode?.data.height ?? 60;
   const instanceSize = (selectedNode?.data.instanceSize as InstanceSize | undefined) ?? 'small';
-  const defaultTime = nodeType ? (DEFAULT_LATENCY[nodeType] ?? 10) : 10;
+  const defaultTime = DEFAULT_PROCESSING_MS[nodeType ?? ''] ?? DEFAULT_PROCESSING_MS.api;
   const processingTime =
     selectedNode?.data.processingTime !== undefined
       ? Number(selectedNode.data.processingTime)
@@ -155,6 +151,11 @@ export function NodeProperties() {
       updateEdge(selectedEdge.id, { label: val, data: { label: val } });
     };
 
+    const handleEdgeLatencyChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+      const val = Math.max(0, parseInt(e.target.value) || 0);
+      updateEdge(selectedEdge.id, { data: { latencyMs: val } });
+    };
+
     const handleEdgeStyleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
       const val = e.target.value;
       updateEdge(selectedEdge.id, { data: { type: val } });
@@ -208,6 +209,18 @@ export function NodeProperties() {
           </div>
 
           <div className="space-y-2">
+            <Label htmlFor="edge-latency">Network Latency (ms)</Label>
+            <Input
+              id="edge-latency"
+              type="number"
+              value={numberSetting(selectedEdge.data?.latencyMs, DEFAULT_EDGE_LATENCY_MS)}
+              onChange={handleEdgeLatencyChange}
+              min={0}
+              max={5000}
+            />
+          </div>
+
+          <div className="space-y-2">
             <Label htmlFor="edge-style">Edge Style</Label>
             <select
               id="edge-style"
@@ -253,6 +266,11 @@ export function NodeProperties() {
   const handleInstanceSizeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const val = e.target.value as InstanceSize;
     if (selectedNode) updateNodeData(selectedNode.id, { instanceSize: val });
+  };
+
+  const handleCacheHitRateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = Math.min(100, Math.max(0, parseInt(e.target.value) || 0));
+    if (selectedNode) updateNodeData(selectedNode.id, { cacheHitRate: val });
   };
 
   const handleProcessingTimeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -314,6 +332,20 @@ export function NodeProperties() {
           />
         </div>
 
+        {(nodeType === 'redis' || nodeType === 'cdn') && (
+          <div className="space-y-2">
+            <Label htmlFor="cache-hit-rate">Cache Hit Rate (%)</Label>
+            <Input
+              id="cache-hit-rate"
+              type="number"
+              value={numberSetting(selectedNode?.data.cacheHitRate, DEFAULT_CACHE_HIT_RATE)}
+              onChange={handleCacheHitRateChange}
+              min={0}
+              max={100}
+            />
+          </div>
+        )}
+
         {selectedNode && nodeType && ['api', 'database', 'redis', 'queue', 'kafka'].includes(nodeType) && (
           <div className="space-y-2 pt-4 border-t">
             <Label htmlFor="instance-size" className="flex items-center justify-between">
@@ -335,19 +367,19 @@ export function NodeProperties() {
               <div className="flex flex-col">
                 <span className="text-muted-foreground text-[10px] uppercase font-bold">Max Workers</span>
                 <span className="font-mono font-bold">
-                  {resourceManagerInstance.getCapacity(nodeType, nodeReplicas[selectedNode.id] || 1, instanceSize).maxWorkers.toLocaleString()}
+                  {getCapacity(nodeType, nodeReplicas[selectedNode.id] || 1, instanceSize).maxWorkers.toLocaleString()}
                 </span>
               </div>
               <div className="flex flex-col">
                 <span className="text-muted-foreground text-[10px] uppercase font-bold">Max Queue</span>
                 <span className="font-mono font-bold">
-                  {resourceManagerInstance.getCapacity(nodeType, nodeReplicas[selectedNode.id] || 1, instanceSize).maxQueue.toLocaleString()}
+                  {getCapacity(nodeType, nodeReplicas[selectedNode.id] || 1, instanceSize).maxQueue.toLocaleString()}
                 </span>
               </div>
             </div>
 
             <p className="text-[10px] text-muted-foreground mt-2">
-              Affects max threads, queue capacity, memory, and cost. Capacity scales linearly with Auto-Scaling replicas.
+              Affects max workers, queue capacity, and cost. Capacity scales linearly with Auto-Scaling replicas.
             </p>
           </div>
         )}

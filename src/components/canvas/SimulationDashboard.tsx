@@ -20,7 +20,8 @@ export function SimulationDashboard() {
   const selectedRequest = requests.find(r => r.id === selectedRequestId);
 
   const hitRate = metrics.cacheHitRatio;
-  const totalRequests = metrics.totalRequests || totalGenerated;
+  // Requests start one by one, so count against the whole planned load while running.
+  const totalRequests = isCompleted ? metrics.totalRequests : Math.max(totalGenerated, metrics.totalRequests);
   const finishedRequests = metrics.completedRequests + metrics.failedRequests;
   const activeCount = metrics.activeRequests;
 

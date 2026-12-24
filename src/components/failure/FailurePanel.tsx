@@ -135,7 +135,7 @@ export function FailurePanel() {
           <div className="space-y-3 mt-2">
             <div className="flex items-center justify-between">
               <Label className="text-sm">Timeout</Label>
-              <span className="text-xs font-mono bg-muted px-1.5 py-0.5 rounded text-muted-foreground">{config.timeout}ms</span>
+              <span className="text-xs font-mono bg-muted px-1.5 py-0.5 rounded text-muted-foreground">{config.timeout > 0 ? `${config.timeout}ms` : 'Off'}</span>
             </div>
             <Slider 
               value={[config.timeout]} 

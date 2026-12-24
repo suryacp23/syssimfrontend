@@ -75,7 +75,6 @@ export function CustomEdge({
   };
 
   const displayLabel = label || (data?.label as string);
-  const animDuration = `${0.4 / speed}s`;
 
   return (
     <>
@@ -99,7 +98,7 @@ export function CustomEdge({
           className="filter drop-shadow-[0_0_4px_rgba(59,130,246,0.8)] pointer-events-none"
         >
           <animateMotion
-            dur={animDuration}
+            dur={`${(anim.durationMs ?? 400) / 1000 / speed}s`}
             fill="freeze"
             path={edgePath}
           />

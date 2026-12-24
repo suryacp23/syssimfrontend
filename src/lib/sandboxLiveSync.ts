@@ -135,8 +135,10 @@ export function syncLiveDockerToCanvas(
     };
   }
 
-  // Parse real HTTP request traces from API container logs.
+  // Parse real HTTP request traces and real Redis HIT/MISS counts from API container logs.
   const realRequests: SimRequest[] = [];
+  let totalCacheHits = 0;
+  let totalCacheMisses = 0;
   for (const svc of run.services) {
     const apiNode = serviceToNode.get(svc);
     const lines = serviceLogs[svc] ?? [];
@@ -146,10 +148,19 @@ export function syncLiveDockerToCanvas(
       const [, isoTs, urlPath, statusStr, latencyStr, downstreamRaw] = match;
       const statusCode = Number(statusStr);
       const latency = Number(latencyStr);
+      const isHit = Boolean(downstreamRaw?.includes('REDIS_HIT'));
+      const isMiss = Boolean(downstreamRaw?.includes('REDIS_MISS_SET'));
+      if (isHit) totalCacheHits += 1;
+      if (isMiss) totalCacheMisses += 1;
       const traceId = `dkr-${svc}-${isoTs}-${realRequests.length}`;
       const downstreamServices = (downstreamRaw ?? '')
         .split(',')
-        .map((entry) => entry.trim().split(':')[0])
+        .map((entry) =>
+          entry
+            .trim()
+            .replace(/^(https?|redis|pg|amqp):\/\//, '')
+            .split(':')[0]
+        )
         .filter(Boolean);
 
       const pathIds: string[] = [];
@@ -175,7 +186,7 @@ export function syncLiveDockerToCanvas(
         queueTime: 0,
         networkTime: 0,
         databaseTime: 0,
-        cacheHit: false,
+        cacheHit: isHit,
         retryCount: 0,
         logs: [
           {
@@ -216,6 +227,8 @@ export function syncLiveDockerToCanvas(
 
   // Update global Observability metrics store directly from Real Docker numbers.
   const successRate = doneCount > 0 ? Math.round((run.completedRequests / doneCount) * 1000) / 10 : 0;
+  const totalCacheOps = totalCacheHits + totalCacheMisses;
+  const cacheHitRatio = totalCacheOps > 0 ? Math.round((totalCacheHits / totalCacheOps) * 100) : 0;
   tracker.elapsedSec += 1;
   tracker.history = [
     ...tracker.history,
@@ -226,7 +239,7 @@ export function syncLiveDockerToCanvas(
       p99Latency: run.p99LatencyMs,
       throughput: deltaDone,
       activeRequests: inFlight,
-      cacheHitRatio: 0,
+      cacheHitRatio,
     },
   ].slice(-60);
 
@@ -249,9 +262,9 @@ export function syncLiveDockerToCanvas(
     currentThroughput: deltaDone,
     averageThroughput: avgThroughput,
     peakThroughput,
-    cacheHits: 0,
-    cacheMisses: 0,
-    cacheHitRatio: 0,
+    cacheHits: totalCacheHits,
+    cacheMisses: totalCacheMisses,
+    cacheHitRatio,
     retryCount: 0,
     timeoutCount: 0,
     circuitBreakerTrips: 0,

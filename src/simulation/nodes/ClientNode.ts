@@ -1,38 +1,20 @@
-import { BaseNode } from './BaseNode';
-import { SimEvent } from '../types/Event';
-import { SimRequest } from '../request/SimRequest';
 import { RequestState } from '../request/RequestState';
+import type { SimRequest } from '../request/SimRequest';
+import { BaseNode } from './BaseNode';
 
+/** Where every try of a request starts. */
 export class ClientNode extends BaseNode {
-  public receive(event: SimEvent, request: SimRequest): void {
-    if (event.type === 'REQUEST_START' || event.type === 'REQUEST_CREATED') {
-      this.log(request, 'Request initiated at Client.');
-      this.process(request);
-    }
+  public receive(request: SimRequest): void {
+    this.log(request, request.retryCount > 0 ? `Sending again (retry ${request.retryCount}).` : 'Request sent.');
+    this.engine.startTimeout(request);
+    this.engine.nodeFinished(request, this.nodeId, 0);
+
+    const link = this.outgoingLinks[0];
+    if (link) link.transmit(request);
+    else this.finish(request, RequestState.COMPLETED, 'Completed at Client (no outgoing links).');
   }
 
-  protected process(request: SimRequest): void {
-    request.status = RequestState.PROCESSING;
-    this.log(request, 'Processing at Client (client).');
-    this.complete(request);
-  }
-
-  protected complete(request: SimRequest): void {
-    this.log(request, 'Processed by Client (+10ms).');
-    this.recordNodeMetrics(10, request);
-    this.forward(request);
-  }
-
-  protected forward(request: SimRequest): void {
-    if (this.outgoingLinks.length === 0) {
-      this.completeNodeRequest(
-        request,
-        RequestState.COMPLETED,
-        'Completed at Client (no outgoing links)'
-      );
-      return;
-    }
-
-    this.outgoingLinks[0].transmit(request);
+  public cancel(): void {
+    // The client holds nothing.
   }
 }

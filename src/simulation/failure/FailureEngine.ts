@@ -1,79 +1,97 @@
-import { useFailureStore, NodeHealthStatus } from '@/store/failureStore';
-import { circuitBreakerInstance } from './CircuitBreaker';
-import { retryPolicyInstance } from './RetryPolicy';
-import { AdjacencyList } from '../engine/GraphBuilder';
+import { useFailureStore, type FailureConfig, type NodeHealthStatus } from '@/store/failureStore';
+import type { AdjacencyList } from '../engine/GraphBuilder';
+import { CircuitBreaker } from './CircuitBreaker';
+
+/** Why a request failed on its way. The circuit breaker counts only the node's own faults. */
+export type FailureKind = 'unavailable' | 'overflow' | 'timeout' | 'circuitOpen' | 'packetLoss';
+
+const NODE_FAULTS: ReadonlySet<FailureKind> = new Set<FailureKind>(['unavailable', 'overflow', 'timeout']);
+const CPU_OVERLOAD_DELAY_MS = 150;
 
 export class FailureEngine {
-  private crashedNodes: Set<string> = new Set();
+  private readonly breaker = new CircuitBreaker();
+  private downNodes = new Set<string>();
 
   public reset(): void {
-    this.crashedNodes.clear();
-    circuitBreakerInstance.reset();
-    retryPolicyInstance.reset();
+    this.downNodes.clear();
+    this.breaker.reset();
   }
 
-  public updateNodeHealth(graph: AdjacencyList, virtualTime: number): void {
-    const config = useFailureStore.getState().config;
-    const setNodeHealth = useFailureStore.getState().setNodeHealth;
+  public updateNodeHealth(graph: AdjacencyList, now: number): void {
+    const { config, healthStatus, setNodeHealth } = useFailureStore.getState();
+    const nodes = Object.values(graph).map(({ node }) => node);
+    // "Server crash" takes down the first API server, so a load balancer can route around it.
+    const crashedId = config.serverCrash
+      ? nodes.find((node) => node.data?.type === 'api')?.id
+      : undefined;
 
-    const apiNodes = Object.values(graph).filter((n) => n.node.data?.type === 'api');
+    this.downNodes = new Set(
+      nodes
+        .filter((node) => node.id === crashedId || isTypeDown(node.data?.type, config))
+        .map((node) => node.id)
+    );
 
-    if (config.serverCrash && apiNodes.length > 0) {
-      this.crashedNodes.add(apiNodes[0].node.id);
-    } else {
-      apiNodes.forEach((n) => this.crashedNodes.delete(n.node.id));
+    for (const node of nodes) {
+      const status = this.getStatus(node.id, now, config);
+      if (healthStatus[node.id] !== status) setNodeHealth(node.id, status);
     }
-
-    Object.values(graph).forEach(({ node }) => {
-      let status: NodeHealthStatus = 'healthy';
-      const type = node.data?.type;
-
-      if (this.crashedNodes.has(node.id)) {
-        status = 'unavailable';
-      } else if (type === 'database' && config.databaseDown) {
-        status = 'unavailable';
-      } else if (type === 'redis' && config.redisDown) {
-        status = 'unavailable';
-      } else if (type === 'queue' && config.queueFailure) {
-        status = 'unavailable';
-      } else if (type === 'kafka' && config.kafkaFailure) {
-        status = 'unavailable';
-      } else if (config.cpuOverload) {
-        status = 'degraded';
-      } else if (config.networkDelay > 0) {
-        status = 'slow';
-      }
-
-      if (config.circuitBreakerEnabled && circuitBreakerInstance.isOpen(node.id, virtualTime)) {
-        status = 'unavailable';
-      }
-
-      setNodeHealth(node.id, status);
-    });
   }
 
-  public getNodeStatus(nodeId: string, virtualTime: number): NodeHealthStatus {
-    const config = useFailureStore.getState().config;
-    if (config.circuitBreakerEnabled && circuitBreakerInstance.isOpen(nodeId, virtualTime)) {
-      return 'unavailable';
-    }
-    return useFailureStore.getState().healthStatus[nodeId] || 'healthy';
+  public isDown(nodeId: string): boolean {
+    return this.downNodes.has(nodeId);
+  }
+
+  /** Whether a load balancer's health check would keep this node in rotation. */
+  public isAccepting(nodeId: string, now: number): boolean {
+    return !this.isDown(nodeId) && !(isBreakerOn() && this.breaker.isBlocking(nodeId, now));
+  }
+
+  public tryPassBreaker(nodeId: string, now: number): boolean {
+    return !isBreakerOn() || this.breaker.tryPass(nodeId, now);
+  }
+
+  public recordSuccess(nodeId: string): void {
+    if (isBreakerOn()) this.breaker.recordSuccess(nodeId);
+  }
+
+  /** Returns true when this failure opened the node's circuit. */
+  public recordFailure(nodeId: string, kind: FailureKind, now: number): boolean {
+    return isBreakerOn() && NODE_FAULTS.has(kind) && this.breaker.recordFailure(nodeId, now);
   }
 
   public getAddedLatency(): number {
-    const config = useFailureStore.getState().config;
-    let extra = 0;
-    if (config.networkDelay > 0) extra += config.networkDelay;
-    if (config.cpuOverload) extra += 150;
-    return extra;
+    const { networkDelay, cpuOverload } = useFailureStore.getState().config;
+    return networkDelay + (cpuOverload ? CPU_OVERLOAD_DELAY_MS : 0);
   }
 
-  public checkPacketLoss(): boolean {
-    const config = useFailureStore.getState().config;
-    if (config.packetLoss > 0) {
-      return Math.random() < config.packetLoss / 100;
-    }
-    return false;
+  public isPacketLost(random: number): boolean {
+    return random < useFailureStore.getState().config.packetLoss / 100;
+  }
+
+  private getStatus(nodeId: string, now: number, config: FailureConfig): NodeHealthStatus {
+    if (!this.isAccepting(nodeId, now)) return 'unavailable';
+    if (config.cpuOverload) return 'degraded';
+    if (config.networkDelay > 0) return 'slow';
+    return 'healthy';
+  }
+}
+
+function isBreakerOn(): boolean {
+  return useFailureStore.getState().config.circuitBreakerEnabled;
+}
+
+function isTypeDown(type: string | undefined, config: FailureConfig): boolean {
+  switch (type) {
+    case 'database':
+      return config.databaseDown;
+    case 'redis':
+      return config.redisDown;
+    case 'queue':
+      return config.queueFailure;
+    case 'kafka':
+      return config.kafkaFailure;
+    default:
+      return false;
   }
 }
 

@@ -33,7 +33,7 @@ export function LatencyChart({ data }: LatencyChartProps) {
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%" minHeight={240}>
-            <AreaChart data={data} margin={{ top: 5, right: 10, left: -25, bottom: 0 }}>
+            <AreaChart data={data} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
             <defs>
               <linearGradient id="colorAvg" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.2}/>

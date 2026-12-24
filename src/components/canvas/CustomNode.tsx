@@ -2,7 +2,7 @@
 
 import { Handle, Position } from '@xyflow/react';
 import { SystemNodeData } from '@/types/node';
-import { MonitorSmartphone, Server, Database, Container, Box, Network, AlertCircle, AlertOctagon, Clock } from 'lucide-react';
+import { MonitorSmartphone, Server, Database, Container, Box, Network, AlertCircle, AlertOctagon, Clock, Globe, Layers } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSimulationStore } from '@/store/simulationStore';
 import { useFailureStore } from '@/store/failureStore';
@@ -24,6 +24,8 @@ export function CustomNode({ id, data, selected }: { id: string; data: SystemNod
       case 'database': return <Database className="w-6 h-6 text-indigo-500" />;
       case 'redis': return <Container className="w-6 h-6 text-red-500" />; // Redis-ish color
       case 'queue': return <Box className="w-6 h-6 text-orange-500" />;
+      case 'kafka': return <Layers className="w-6 h-6 text-amber-600" />;
+      case 'cdn': return <Globe className="w-6 h-6 text-cyan-500" />;
       case 'loadBalancer': return <Network className="w-6 h-6 text-purple-500" />;
       default: return <Server className="w-6 h-6 text-gray-500" />;
     }

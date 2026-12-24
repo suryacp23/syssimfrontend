@@ -29,7 +29,6 @@ class MetricsAggregatorClass {
   private activeRequests = 0;
   private completedRequests = 0;
   private failedRequests = 0;
-  private allLatencies: number[] = [];
   
   private retryCount = 0;
   private timeoutCount = 0;
@@ -63,7 +62,6 @@ class MetricsAggregatorClass {
     this.activeRequests = 0;
     this.completedRequests = 0;
     this.failedRequests = 0;
-    this.allLatencies = [];
     this.retryCount = 0;
     this.timeoutCount = 0;
     this.circuitBreakerTrips = 0;
@@ -102,7 +100,7 @@ class MetricsAggregatorClass {
       case 'RequestCompleted':
         this.completedRequests += 1;
         this.activeRequests = Math.max(0, this.activeRequests - 1);
-        this.allLatencies.push(event.latency);
+        this.latencyCalculator.record(event.latency);
         this.throughputCalculator.registerCompletion(event.timestamp);
 
         acc.completedCount += 1;
@@ -215,7 +213,7 @@ class MetricsAggregatorClass {
 
   public flush() {
     // 1. Calculate Aggregate Latency Metrics
-    const latencyStats = LatencyCalculator.calculate(this.allLatencies);
+    const latencyStats = this.latencyCalculator.summary();
 
     // 2. Calculate Throughput Metrics
     const elapsedSeconds = this.currentVirtualTime / 1000;

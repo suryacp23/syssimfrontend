@@ -10,79 +10,7 @@ import {
   getProcessingTimeMs,
   indentLines,
 } from './types';
-
-const MOCK_API_SCRIPT = `const http = require('node:http');
-const net = require('node:net');
-
-const port = Number(process.env.PORT || 8080);
-const serviceName = process.env.SERVICE_NAME || 'api';
-const delayMs = Number(process.env.PROCESSING_TIME_MS || 20);
-const errorRate = Number(process.env.ERROR_RATE || 0);
-const downstreamUrls = (process.env.DOWNSTREAM_URLS || '')
-  .split(',')
-  .map((u) => u.trim())
-  .filter(Boolean);
-
-function probeTcp(host, targetPort, timeoutMs = 400) {
-  return new Promise((resolve) => {
-    const socket = net.createConnection({ host, port: targetPort });
-    const done = (ok) => {
-      socket.destroy();
-      resolve(ok);
-    };
-    socket.setTimeout(timeoutMs);
-    socket.once('connect', () => done(true));
-    socket.once('timeout', () => done(false));
-    socket.once('error', () => done(false));
-  });
-}
-
-async function callDownstream(urlStr) {
-  if (urlStr.startsWith('http://') || urlStr.startsWith('https://')) {
-    const res = await fetch(urlStr, { signal: AbortSignal.timeout(2000) });
-    return { target: urlStr, ok: res.ok, status: res.status };
-  }
-  const [host, rawPort] = urlStr.split(':');
-  const ok = await probeTcp(host, Number(rawPort || 80));
-  return { target: urlStr, ok, status: ok ? 200 : 503 };
-}
-
-const server = http.createServer(async (req, res) => {
-  if (req.url === '/health') {
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ status: 'ok', service: serviceName }));
-    return;
-  }
-
-  const reqStart = Date.now();
-  await new Promise((r) => setTimeout(r, delayMs));
-  if (Math.random() < errorRate) {
-    console.log(\`[\${new Date().toISOString()}] \${req.method} \${req.url} -> 503 (\${Date.now() - reqStart}ms) simulated_failure\`);
-    res.writeHead(503, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ error: 'simulated_failure', service: serviceName }));
-    return;
-  }
-
-  const results = [];
-  for (const url of downstreamUrls) {
-    try {
-      results.push(await callDownstream(url));
-    } catch (err) {
-      results.push({ target: url, ok: false, error: String(err.message || err) });
-    }
-  }
-
-  const failed = results.some((r) => !r.ok);
-  const status = failed ? 502 : 200;
-  const summary = results.map((r) => \`\${r.target}:\${r.status || 'ERR'}\`).join(',');
-  console.log(\`[\${new Date().toISOString()}] \${req.method} \${req.url} -> \${status} (\${Date.now() - reqStart}ms)\${summary ? \` downstream=[\${summary}]\` : ''}\`);
-  res.writeHead(status, { 'content-type': 'application/json' });
-  res.end(JSON.stringify({ service: serviceName, delayMs, downstream: results }));
-});
-
-server.listen(port, '0.0.0.0', () => {
-  console.log(\`\${serviceName} listening on :\${port} (delay=\${delayMs}ms)\`);
-});`;
+import { MOCK_API_SCRIPT } from './mockApiSource';
 
 export function getMockApiScript(): string {
   return MOCK_API_SCRIPT;
@@ -110,13 +38,13 @@ function buildDownstreamEnv(
         endpoints.push(`http://${svc}:80/`);
         break;
       case 'redis':
-        endpoints.push(`${svc}:6379`);
+        endpoints.push(`redis://${svc}:6379`);
         break;
       case 'database':
-        endpoints.push(`${svc}:5432`);
+        endpoints.push(`pg://${svc}:5432`);
         break;
       case 'queue':
-        endpoints.push(`${svc}:5672`);
+        endpoints.push(`amqp://${svc}:5672`);
         break;
       case 'kafka':
         endpoints.push(`${svc}:9092`);
@@ -284,7 +212,7 @@ export function generateDockerCompose(input: ExportInput): string {
         '      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-sim_queue}',
         '      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:?Set RABBITMQ_PASS in .env}',
         '    healthcheck:',
-        '      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]',
+        '      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]',
         '      interval: 15s',
         '      timeout: 5s',
         '      retries: 5'
@@ -321,6 +249,11 @@ export function generateDockerCompose(input: ExportInput): string {
         `      PROCESSING_TIME_MS: "${delayMs}"`,
         `      ERROR_RATE: "${errorRate.toFixed(2)}"`,
         `      DOWNSTREAM_URLS: "${downstream}"`,
+        '      POSTGRES_USER: ${POSTGRES_USER:-sim_user}',
+        '      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}',
+        '      POSTGRES_DB: ${POSTGRES_DB:-sim_db}',
+        '      RABBITMQ_USER: ${RABBITMQ_USER:-sim_queue}',
+        '      RABBITMQ_PASS: ${RABBITMQ_PASS:?Set RABBITMQ_PASS in .env}',
         '      PORT: "8080"',
         '    volumes:',
         '      - ./mock-api.js:/app/mock-api.js:ro',

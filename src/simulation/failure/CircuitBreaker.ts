@@ -1,59 +1,65 @@
 export type CircuitState = 'CLOSED' | 'OPEN' | 'HALF_OPEN';
 
-export class CircuitBreaker {
-  private static readonly FAILURE_THRESHOLD = 3;
-  private static readonly RESET_TIMEOUT = 5000; // ms of virtual time
-
-  private failures: Record<string, number> = {};
-  private states: Record<string, CircuitState> = {};
-  private lastFailureTime: Record<string, number> = {};
-
-  public reset() {
-    this.failures = {};
-    this.states = {};
-    this.lastFailureTime = {};
-  }
-
-  public recordSuccess(nodeId: string) {
-    if (this.states[nodeId] === 'HALF_OPEN') {
-      this.states[nodeId] = 'CLOSED';
-      this.failures[nodeId] = 0;
-    } else if (this.states[nodeId] === 'CLOSED') {
-      this.failures[nodeId] = 0;
-    }
-  }
-
-  public recordFailure(nodeId: string, virtualTime: number) {
-    const currentFailures = (this.failures[nodeId] || 0) + 1;
-    this.failures[nodeId] = currentFailures;
-    this.lastFailureTime[nodeId] = virtualTime;
-
-    if (currentFailures >= CircuitBreaker.FAILURE_THRESHOLD && this.states[nodeId] !== 'OPEN') {
-      this.states[nodeId] = 'OPEN';
-      return true; // Tripped just now
-    }
-    return false;
-  }
-
-  public isOpen(nodeId: string, virtualTime: number): boolean {
-    const state = this.states[nodeId] || 'CLOSED';
-
-    if (state === 'OPEN') {
-      const lastFail = this.lastFailureTime[nodeId] || 0;
-      if (virtualTime - lastFail >= CircuitBreaker.RESET_TIMEOUT) {
-        this.states[nodeId] = 'HALF_OPEN';
-        return false; // Let one through
-      }
-      return true; // Still open
-    }
-
-    if (state === 'HALF_OPEN') {
-      // In half open, usually you let a restricted number of requests. We'll let one pass and see if it succeeds.
-      return false; 
-    }
-
-    return false; // CLOSED
-  }
+interface Circuit {
+  state: CircuitState;
+  consecutiveFailures: number;
+  openedAt: number;
 }
 
-export const circuitBreakerInstance = new CircuitBreaker();
+/**
+ * One circuit per node. Three failures in a row open it, and requests are then refused at once.
+ * After the reset time a single trial request is let through: success closes the circuit,
+ * failure opens it again.
+ */
+export class CircuitBreaker {
+  public static readonly FAILURE_THRESHOLD = 3;
+  public static readonly RESET_TIMEOUT = 5000; // ms of virtual time
+
+  private circuits = new Map<string, Circuit>();
+
+  public reset(): void {
+    this.circuits.clear();
+  }
+
+  /** Asks to send a request. This may use up the one trial, so call it once per request. */
+  public tryPass(nodeId: string, now: number): boolean {
+    const circuit = this.circuits.get(nodeId);
+    if (!circuit || circuit.state === 'CLOSED') return true;
+    if (this.isBlocking(nodeId, now)) return false;
+    circuit.state = 'HALF_OPEN';
+    return true;
+  }
+
+  /** Whether requests are being refused right now. Changes nothing, so it is safe for display. */
+  public isBlocking(nodeId: string, now: number): boolean {
+    const circuit = this.circuits.get(nodeId);
+    if (!circuit || circuit.state === 'CLOSED') return false;
+    if (circuit.state === 'HALF_OPEN') return true;
+    return now - circuit.openedAt < CircuitBreaker.RESET_TIMEOUT;
+  }
+
+  public recordSuccess(nodeId: string): void {
+    // A request accepted before the circuit opened may finish later. Only the trial may close it.
+    if (this.getState(nodeId) !== 'OPEN') this.circuits.delete(nodeId);
+  }
+
+  /** Returns true when this failure opened the circuit. */
+  public recordFailure(nodeId: string, now: number): boolean {
+    const circuit: Circuit =
+      this.circuits.get(nodeId) ?? { state: 'CLOSED', consecutiveFailures: 0, openedAt: 0 };
+    this.circuits.set(nodeId, circuit);
+    circuit.consecutiveFailures += 1;
+
+    const opens =
+      circuit.state === 'HALF_OPEN' ||
+      (circuit.state === 'CLOSED' && circuit.consecutiveFailures >= CircuitBreaker.FAILURE_THRESHOLD);
+    if (!opens) return false;
+    circuit.state = 'OPEN';
+    circuit.openedAt = now;
+    return true;
+  }
+
+  public getState(nodeId: string): CircuitState {
+    return this.circuits.get(nodeId)?.state ?? 'CLOSED';
+  }
+}

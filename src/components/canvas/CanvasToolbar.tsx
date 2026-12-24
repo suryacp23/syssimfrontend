@@ -123,7 +123,7 @@ export function CanvasToolbar() {
       <Button variant="ghost" size="icon" onClick={() => zoomIn()} title="Zoom In">
         <ZoomIn className="w-4 h-4" />
       </Button>
-      <Button variant="ghost" size="icon" onClick={() => fitView({ duration: 800 })} title="Fit View">
+      <Button variant="ghost" size="icon" onClick={() => fitView({ duration: 800, padding: 0.3, maxZoom: 1.2 })} title="Fit View">
         <Maximize className="w-4 h-4" />
       </Button>
       

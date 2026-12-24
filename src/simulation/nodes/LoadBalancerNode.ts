@@ -1,45 +1,34 @@
-import { BaseNode } from './BaseNode';
-import { SimEvent } from '../types/Event';
-import { SimRequest } from '../request/SimRequest';
+import { useScalingStore } from '@/store/scalingStore';
+import { Balancer } from '../load/balancing';
 import { RequestState } from '../request/RequestState';
-import { SimulationEngine } from '../engine/SimulationEngine';
+import type { SimRequest } from '../request/SimRequest';
+import { WorkerNode } from './WorkerNode';
 
-export class LoadBalancerNode extends BaseNode {
-  private rrIndex = 0;
+export class LoadBalancerNode extends WorkerNode {
+  private readonly balancer = new Balancer();
 
-  constructor(nodeId: string, engine: SimulationEngine) {
-    super(nodeId, engine);
-  }
-
-  public receive(event: SimEvent, request: SimRequest): void {
-    if (event.type === 'NODE_ARRIVE' || event.type === 'NODE_RECEIVED') {
-      this.log(request, 'Arrived at Load Balancer.');
-      this.process(request);
-    }
-  }
-
-  protected process(request: SimRequest): void {
-    this.log(request, 'Routing via Load Balancer (round-robin).');
-    this.complete(request);
-  }
-
-  protected complete(request: SimRequest): void {
-    this.recordNodeMetrics(5, request);
-    this.forward(request);
-  }
-
-  protected forward(request: SimRequest): void {
+  protected next(request: SimRequest): void {
     if (this.outgoingLinks.length === 0) {
-      this.completeNodeRequest(
-        request,
-        RequestState.FAILED,
-        'Load Balancer has no downstream servers configured.'
-      );
+      this.finish(request, RequestState.FAILED, 'Load Balancer has no servers connected.');
       return;
     }
 
-    const link = this.outgoingLinks[this.rrIndex];
-    this.rrIndex = (this.rrIndex + 1) % this.outgoingLinks.length;
-    link.transmit(request);
+    const targets = this.outgoingLinks
+      .map((link) => ({ link, id: link.getTargetNodeId() }))
+      .filter(({ id }) => this.engine.isAccepting(id))
+      .map((target) => ({
+        ...target,
+        load: this.engine.getNodeLoad(target.id),
+        weight: this.engine.getNodeWeight(target.id),
+      }));
+    const algo = useScalingStore.getState().loadBalancerAlgo;
+    const target = this.balancer.pick(algo, targets, () => this.engine.random());
+
+    if (!target) {
+      this.engine.failRequest(request, 'circuitOpen', 'No healthy servers behind the Load Balancer.', this.nodeId);
+      return;
+    }
+    this.log(request, `Sent to ${this.engine.getNodeName(target.id)} (${algo}).`);
+    target.link.transmit(request);
   }
 }

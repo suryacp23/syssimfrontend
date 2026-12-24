@@ -36,7 +36,7 @@ interface SimulationState {
   mode: SimulationMode;
   requests: SimRequest[];
   activeNodes: Record<string, number>;
-  animatingEdges: Record<string, { id: string; requestId: string }[]>;
+  animatingEdges: Record<string, { id: string; requestId: string; durationMs?: number }[]>;
   processedNodes: Record<string, number>;
   metrics: SimMetrics;
   speed: number;
@@ -59,7 +59,7 @@ interface SimulationState {
   incrementActiveNode: (nodeId: string) => void;
   decrementActiveNode: (nodeId: string) => void;
   incrementProcessedNode: (nodeId: string) => void;
-  addAnimatingEdge: (edgeId: string, requestId: string, animId: string) => void;
+  addAnimatingEdge: (edgeId: string, requestId: string, animId: string, durationMs?: number) => void;
   removeAnimatingEdge: (edgeId: string, animId: string) => void;
   setValidationErrors: (errors: string[]) => void;
 }
@@ -145,6 +145,7 @@ export const useSimulationStore = create<SimulationState>((set) => ({
     set({
       isCompleted: true,
       isPaused: false,
+      animatingEdges: {},
     });
   },
 
@@ -262,13 +263,13 @@ export const useSimulationStore = create<SimulationState>((set) => ({
     }));
   },
 
-  addAnimatingEdge: (edgeId, requestId, animId) => {
+  addAnimatingEdge: (edgeId, requestId, animId, durationMs) => {
     set((state) => {
       const edgeAnims = state.animatingEdges[edgeId] || [];
       return {
         animatingEdges: {
           ...state.animatingEdges,
-          [edgeId]: [...edgeAnims, { id: animId, requestId }],
+          [edgeId]: [...edgeAnims, { id: animId, requestId, durationMs }],
         },
       };
     });

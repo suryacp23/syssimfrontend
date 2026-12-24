@@ -1,79 +1,94 @@
-import { useSimulationStore } from '@/store/simulationStore';
-import { GraphBuilder, AdjacencyList } from './GraphBuilder';
-import { SystemNode } from '@/store/canvasStore';
-import { Edge } from '@xyflow/react';
+import type { Edge } from '@xyflow/react';
 import { MetricsAggregator } from '@/metrics/aggregator/MetricsAggregator';
-import { failureEngineInstance } from '../failure/FailureEngine';
+import { performanceAnalyzerInstance } from '@/metrics/analysis/PerformanceAnalyzer';
+import type { SystemNode } from '@/store/canvasStore';
+import { useFailureStore } from '@/store/failureStore';
+import { useMetricsStore } from '@/store/metricsStore';
+import { useScalingStore } from '@/store/scalingStore';
+import { useSimulationStore } from '@/store/simulationStore';
+import type { InstanceSize } from '@/types/node';
 
-import { VirtualClock } from './VirtualClock';
-import { EventQueue } from './EventQueue';
-import { NodeRegistry } from './NodeRegistry';
-import { Router } from './Router';
-import { EventDispatcher } from './EventDispatcher';
-import { SimEvent } from '../types/Event';
-import { RequestState } from '../request/RequestState';
-import { SimRequest } from '../request/SimRequest';
+import { failureEngineInstance, type FailureKind } from '../failure/FailureEngine';
+import { getBackoffMs } from '../failure/RetryPolicy';
+import { costCalculatorInstance } from '../load/CostCalculator';
+import {
+  DEFAULT_CACHE_HIT_RATE,
+  DEFAULT_EDGE_LATENCY_MS,
+  DEFAULT_PROCESSING_MS,
+  numberSetting,
+} from '../load/defaults';
+import { getCapacity } from '../load/ResourceManager';
+import { NetworkLink } from '../network/NetworkLink';
+import { APINode } from '../nodes/APINode';
+import type { BaseNode } from '../nodes/BaseNode';
+import { CDNNode } from '../nodes/CDNNode';
+import { ClientNode } from '../nodes/ClientNode';
+import { DatabaseNode } from '../nodes/DatabaseNode';
+import { LoadBalancerNode } from '../nodes/LoadBalancerNode';
+import { QueueNode } from '../nodes/QueueNode';
+import { RedisNode } from '../nodes/RedisNode';
+import type { NodeSettings } from '../nodes/WorkerNode';
 import { RequestFactory } from '../request/RequestFactory';
 import { RequestGenerator } from '../request/RequestGenerator';
 import { RequestLogger } from '../request/RequestLogger';
-import { useScalingStore } from '@/store/scalingStore';
+import { RequestState } from '../request/RequestState';
+import type { SimRequest } from '../request/SimRequest';
+import type { SimEvent } from '../types/Event';
+import { EventQueue } from './EventQueue';
+import { GraphBuilder, type AdjacencyList } from './GraphBuilder';
+import { NodeRegistry } from './NodeRegistry';
+import { Random } from './Random';
+import { VirtualClock } from './VirtualClock';
 
-import { BaseNode } from '../nodes/BaseNode';
-import { ClientNode } from '../nodes/ClientNode';
-import { APINode } from '../nodes/APINode';
-import { DatabaseNode } from '../nodes/DatabaseNode';
-import { RedisNode } from '../nodes/RedisNode';
-import { LoadBalancerNode } from '../nodes/LoadBalancerNode';
-import { QueueNode } from '../nodes/QueueNode';
-import { CDNNode } from '../nodes/CDNNode';
-import { NetworkLink } from '../network/NetworkLink';
-
+/** Only the first requests are listed and logged one by one. The rest count in the metrics only. */
 const MAX_UI_REQUESTS = 200;
+/** Moving dots drawn on one edge at a time. More only slow the browser down. */
+const MAX_DOTS_PER_EDGE = 20;
+/** A request that passes this many nodes is going round in a circle. */
+const MAX_HOPS = 50;
 
 export class SimulationEngine {
-  private clock = new VirtualClock();
-  private queue = new EventQueue();
-  private registry = new NodeRegistry();
-  private router = new Router();
-  private dispatcher: EventDispatcher;
+  private readonly clock = new VirtualClock();
+  private readonly queue = new EventQueue();
+  private readonly registry = new NodeRegistry();
+  private readonly rng = new Random();
 
   private graph: AdjacencyList = {};
-  private requestMap: Map<string, SimRequest> = new Map();
-  private linkMap: Map<string, NetworkLink> = new Map();
-  private requestCacheFlags: Map<string, boolean> = new Map();
-  private activeNodeCounts: Record<string, number> = {};
-  private processedNodeCounts: Record<string, number> = {};
-  private requestActiveNode: Map<string, string> = new Map();
-  private currentReplicas: Map<string, number> = new Map();
-  private lastScaleTime: Map<string, number> = new Map();
-  private dirtyRequestIds: Set<string> = new Set();
+  private clientId = '';
+  private requests = new Map<string, SimRequest>();
+  /** Requests that have not completed or failed yet. */
+  private openRequests = 0;
+
+  /** The node each request is at, and the node it is travelling to. It is never in both. */
+  private atNode = new Map<string, string>();
+  private inTransit = new Map<string, string>();
+  private activeCounts: Record<string, number> = {};
+  private transitCounts: Record<string, number> = {};
+  private processedCounts: Record<string, number> = {};
+  private dotsOnEdge = new Map<string, number>();
+
+  private replicas = new Map<string, number>();
+  private lastScaleTime = new Map<string, number>();
+
+  private dirtyRequestIds = new Set<string>();
   private countersDirty = false;
   private lastUiSyncTime = 0;
 
-  constructor() {
-    this.dispatcher = new EventDispatcher(
-      this.registry,
-      (req, message, nodeId) => {
-        this.handleRequestFailure(req, message, nodeId);
-      },
-      (req, nodeId) => {
-        this.enterNode(req, nodeId);
-      }
-    );
-  }
-
-  public init(nodes: SystemNode[], edges: Edge[], preGeneratedEvents?: SimEvent[]): void {
+  public init(nodes: SystemNode[], edges: Edge[]): void {
     this.graph = GraphBuilder.build(nodes, edges);
     this.clock.reset();
     this.queue.reset();
     this.registry.clear();
-    this.requestMap.clear();
-    this.linkMap.clear();
-    this.requestCacheFlags.clear();
-    this.activeNodeCounts = {};
-    this.processedNodeCounts = {};
-    this.requestActiveNode.clear();
-    this.currentReplicas.clear();
+    this.rng.reset();
+    this.requests.clear();
+    this.openRequests = 0;
+    this.atNode.clear();
+    this.inTransit.clear();
+    this.activeCounts = {};
+    this.transitCounts = {};
+    this.processedCounts = {};
+    this.dotsOnEdge.clear();
+    this.replicas.clear();
     this.lastScaleTime.clear();
     this.dirtyRequestIds.clear();
     this.countersDirty = false;
@@ -81,386 +96,480 @@ export class SimulationEngine {
 
     MetricsAggregator.init();
     failureEngineInstance.reset();
-    failureEngineInstance.updateNodeHealth(this.graph, this.clock.now());
+    failureEngineInstance.updateNodeHealth(this.graph, 0);
 
-    const scalingStore = useScalingStore.getState();
-    nodes.forEach((node) => {
+    const { scalingPolicies, setNodeReplicas } = useScalingStore.getState();
+    for (const node of nodes) {
       const simNode = this.createSimNode(node);
-      const policy = scalingStore.scalingPolicies[node.id];
-      const initialReplicas = policy?.enabled ? Math.max(1, policy.minReplicas) : 1;
-      simNode.setReplicas(initialReplicas);
-      this.currentReplicas.set(node.id, initialReplicas);
-      this.lastScaleTime.set(node.id, -Infinity);
-      scalingStore.setNodeReplicas(node.id, initialReplicas);
+      const policy = scalingPolicies[node.id];
+      const replicas = policy?.enabled ? Math.max(1, policy.minReplicas) : 1;
+      simNode.setReplicas(replicas);
+      this.replicas.set(node.id, replicas);
+      setNodeReplicas(node.id, replicas);
       this.registry.register(simNode);
+    }
+    this.updateCost();
+
+    for (const edge of edges) {
+      const latency = numberSetting(edge.data?.latencyMs, DEFAULT_EDGE_LATENCY_MS);
+      this.registry
+        .get(edge.source)
+        ?.addOutgoingLink(new NetworkLink(edge.id, edge.source, edge.target, this, latency));
+    }
+
+    this.clientId = nodes.find((n) => n.data?.type === 'client')?.id ?? '';
+    if (this.clientId) this.loadTraffic();
+  }
+
+  private loadTraffic(): void {
+    const { virtualUsers, requestsPerVu, trafficPattern } = useScalingStore.getState();
+    const events = RequestGenerator.generateEvents(
+      virtualUsers,
+      requestsPerVu,
+      trafficPattern,
+      this.clientId
+    );
+
+    events.forEach((event, index) => {
+      const request = RequestFactory.create(event.requestId, event.time, index < MAX_UI_REQUESTS);
+      this.requests.set(request.id, request);
+      this.scheduleEvent(event);
     });
-
-    edges.forEach((edge) => {
-      const link = new NetworkLink(edge.id, edge.source, edge.target, this);
-      this.linkMap.set(edge.id, link);
-
-      const sourceNode = this.registry.get(edge.source);
-      sourceNode?.addOutgoingLink(link);
-    });
-
-    const clientNode = nodes.find((n) => n.data?.type === 'client');
-    if (!clientNode) return;
-
-    const startEvents = preGeneratedEvents ?? (() => {
-      const { virtualUsers, requestsPerVu, trafficPattern } = useScalingStore.getState();
-      return RequestGenerator.generateEvents(virtualUsers, requestsPerVu, trafficPattern, clientNode.id);
-    })();
-
-    startEvents.forEach((e) => this.queue.push(e));
-
-    const initialUiRequests: SimRequest[] = [];
-    const isUiVisible = startEvents.length <= MAX_UI_REQUESTS;
-
-    startEvents.forEach((evt, idx) => {
-      const visible = isUiVisible || idx < MAX_UI_REQUESTS;
-      const req = RequestFactory.create(evt.requestId, evt.time, visible);
-      RequestLogger.append(req, evt.time, clientNode.id, 'Created');
-
-      this.requestMap.set(req.id, req);
-      MetricsAggregator.addEvent({
-        type: 'RequestStarted',
-        requestId: req.id,
-        timestamp: evt.time,
-      });
-      if (visible) {
-        initialUiRequests.push(req);
-      }
-    });
-
-    useSimulationStore.getState().setRequests(initialUiRequests);
+    this.openRequests = events.length;
+    useSimulationStore
+      .getState()
+      .setRequests([...this.requests.values()].slice(0, MAX_UI_REQUESTS).map((r) => ({ ...r })));
   }
 
   private createSimNode(node: SystemNode): BaseNode {
-    const type = node.data?.type;
-    const processingTime = node.data?.processingTime ? Number(node.data.processingTime) : undefined;
+    const type = String(node.data?.type ?? 'api');
+    if (type === 'client') return new ClientNode(node.id, this);
 
+    const settings: NodeSettings = {
+      type,
+      size: (node.data?.instanceSize as InstanceSize | undefined) ?? 'small',
+      processingMs: numberSetting(
+        node.data?.processingTime,
+        DEFAULT_PROCESSING_MS[type] ?? DEFAULT_PROCESSING_MS.api
+      ),
+      cacheHitRate: numberSetting(node.data?.cacheHitRate, DEFAULT_CACHE_HIT_RATE),
+    };
     switch (type) {
-      case 'client':
-        return new ClientNode(node.id, this);
-      case 'api':
-        return new APINode(node.id, this, 4, processingTime || 20);
       case 'database':
-        return new DatabaseNode(node.id, this, 10, processingTime || 50);
+        return new DatabaseNode(node.id, this, settings);
       case 'redis':
-        return new RedisNode(node.id, this);
+        return new RedisNode(node.id, this, settings);
       case 'loadBalancer':
-        return new LoadBalancerNode(node.id, this);
+        return new LoadBalancerNode(node.id, this, settings);
       case 'queue':
-        return new QueueNode(node.id, this, 100);
+      case 'kafka':
+        return new QueueNode(node.id, this, settings);
       case 'cdn':
-        return new CDNNode(node.id, this);
+        return new CDNNode(node.id, this, settings);
       default:
-        return new APINode(node.id, this, 4, processingTime || 20);
+        return new APINode(node.id, this, settings);
     }
   }
 
   public tick(realDeltaTimeMs: number, speedMultiplier: number): { completed: boolean } {
     const store = useSimulationStore.getState();
-    if (!store.isRunning || store.isPaused) {
-      return { completed: false };
+    if (!store.isRunning || store.isPaused || store.isCompleted) {
+      return { completed: store.isCompleted };
     }
 
     const targetTime = this.clock.now() + realDeltaTimeMs * speedMultiplier;
+    failureEngineInstance.updateNodeHealth(this.graph, this.clock.now());
 
-    failureEngineInstance.updateNodeHealth(this.graph, targetTime);
-
-    while (!this.queue.isEmpty()) {
-      const peekEvent = this.queue.peek()!;
-      if (peekEvent.time > targetTime) {
-        break;
-      }
-
+    while (this.openRequests > 0 && !this.queue.isEmpty() && this.queue.peek()!.time <= targetTime) {
       const event = this.queue.pop()!;
-      // Advance virtual clock to the exact event timestamp so DES scheduling stays accurate.
+      // Move the clock to each event, not to the end of the frame, so delays stay exact.
       this.clock.advanceTo(event.time);
+      this.handleEvent(event);
+    }
 
-      if (event.type === 'EDGE_TRAVEL') {
-        if (event.edgeId && event.data?.animId) {
-          useSimulationStore.getState().removeAnimatingEdge(event.edgeId, event.data.animId);
-        }
-        continue;
-      }
-
-      const req = this.requestMap.get(event.requestId);
-      if (req && (req.status === RequestState.FAILED || req.status === RequestState.COMPLETED)) {
-        continue;
-      }
-
-      this.dispatcher.dispatch(event, (id) => this.requestMap.get(id));
+    if (this.openRequests === 0) {
+      // What is left in the queue belongs to finished requests: unused timeouts and dots.
+      this.queue.reset();
+      this.flushUiState(true);
+      MetricsAggregator.flush();
+      const { nodeMetrics, metrics, setRecommendations } = useMetricsStore.getState();
+      setRecommendations(performanceAnalyzerInstance.analyze(nodeMetrics, metrics));
+      store.completeSimulation();
+      return { completed: true };
     }
 
     this.clock.advanceTo(targetTime);
     this.evaluateAutoScaling(targetTime);
+    this.flushUiState(false);
+    MetricsAggregator.updateTime(targetTime);
+    return { completed: false };
+  }
 
-    const activeOrPending = Array.from(this.requestMap.values()).some(
-      (r) => r.status !== RequestState.COMPLETED && r.status !== RequestState.FAILED
-    );
-    const completed = this.queue.isEmpty() && !activeOrPending;
-
-    if (completed) {
-      this.flushUiState(true);
-      store.completeSimulation();
-      MetricsAggregator.flush();
-    } else {
-      this.flushUiState(false);
-      MetricsAggregator.updateTime(this.clock.now());
+  private handleEvent(event: SimEvent): void {
+    if (event.type === 'EDGE_TRAVEL') {
+      this.endEdgeAnimation(event);
+      return;
     }
 
-    return { completed };
+    const request = this.requests.get(event.requestId);
+    if (!request || isFinished(request) || event.attempt !== request.retryCount) return;
+
+    switch (event.type) {
+      case 'REQUEST_CREATED':
+        MetricsAggregator.addEvent({
+          type: 'RequestStarted',
+          requestId: request.id,
+          timestamp: event.time,
+        });
+        this.arrive(request, event.nodeId!);
+        break;
+      case 'REQUEST_RETRY':
+      case 'NODE_ARRIVE':
+        this.arrive(request, event.nodeId!);
+        break;
+      case 'NODE_COMPLETE':
+        event.data?.callback?.();
+        break;
+      case 'QUEUE_TIMEOUT':
+        if (this.registry.get(event.nodeId!)?.isWaiting(request)) {
+          this.failRequest(request, 'timeout', 'Waited too long for a free connection.', event.nodeId);
+        }
+        break;
+      case 'REQUEST_TIMEOUT':
+        this.failRequest(request, 'timeout', 'Request timed out.', this.atNode.get(request.id));
+        break;
+    }
+  }
+
+  private arrive(request: SimRequest, nodeId: string): void {
+    this.leaveTransit(request);
+    const node = this.registry.get(nodeId);
+    if (!node) {
+      this.completeRequest(request, RequestState.FAILED, 'The target no longer exists.', nodeId);
+      return;
+    }
+    if (request.path.length >= MAX_HOPS) {
+      this.completeRequest(request, RequestState.FAILED, 'Routing loop: the request kept going in a circle.', nodeId);
+      return;
+    }
+    if (!failureEngineInstance.tryPassBreaker(nodeId, this.clock.now())) {
+      this.failRequest(request, 'circuitOpen', `Circuit open: ${this.getNodeName(nodeId)} refused the request.`, nodeId);
+      return;
+    }
+    if (failureEngineInstance.isDown(nodeId)) {
+      this.failRequest(request, 'unavailable', `${this.getNodeName(nodeId)} is down.`, nodeId);
+      return;
+    }
+
+    request.currentNode = nodeId;
+    request.nextNode = null;
+    request.path.push(nodeId);
+    this.atNode.set(request.id, nodeId);
+    this.changeActive(nodeId, 1);
+    this.markDirty(request);
+    node.receive(request);
   }
 
   public scheduleEvent(event: SimEvent): void {
-    this.queue.push(event);
+    this.queue.push({ ...event, attempt: this.requests.get(event.requestId)?.retryCount ?? 0 });
   }
+
+  /** Starts the clock for one try. A timeout of 0 means wait forever. */
+  public startTimeout(request: SimRequest): void {
+    const { timeout } = useFailureStore.getState().config;
+    if (timeout <= 0) return;
+    this.scheduleEvent({
+      id: `evt-timeout-${request.id}-${request.retryCount}`,
+      time: this.clock.now() + timeout,
+      type: 'REQUEST_TIMEOUT',
+      requestId: request.id,
+    });
+  }
+
+  /** A node did its work. `latency` includes the time spent waiting for a worker. */
+  public nodeFinished(request: SimRequest, nodeId: string, latency: number): void {
+    failureEngineInstance.recordSuccess(nodeId);
+    this.leaveNode(request);
+    this.processedCounts[nodeId] = (this.processedCounts[nodeId] ?? 0) + 1;
+    MetricsAggregator.addEvent({
+      type: 'NodeVisited',
+      nodeId,
+      nodeName: this.getNodeName(nodeId),
+      nodeType: this.getNodeType(nodeId),
+      latency: Math.round(latency),
+      timestamp: this.clock.now(),
+    });
+  }
+
+  /**
+   * A try failed. The request is sent again from the client while retries are left, otherwise it
+   * fails for good. `nodeId` is the node to blame, or undefined when it was on the network.
+   */
+  public failRequest(request: SimRequest, kind: FailureKind, message: string, nodeId?: string): void {
+    const now = this.clock.now();
+    this.registry.get(this.atNode.get(request.id) ?? '')?.cancel(request);
+    this.leaveNode(request);
+    this.leaveTransit(request);
+
+    if (kind === 'timeout') {
+      MetricsAggregator.addEvent({ type: 'RequestTimeout', requestId: request.id, timestamp: now });
+    }
+    if (nodeId && failureEngineInstance.recordFailure(nodeId, kind, now)) {
+      MetricsAggregator.addEvent({
+        type: 'CircuitOpened',
+        nodeId,
+        nodeName: this.getNodeName(nodeId),
+        timestamp: now,
+      });
+    }
+
+    const at = nodeId ?? this.clientId;
+    if (request.retryCount >= useFailureStore.getState().config.retryCount) {
+      this.completeRequest(request, RequestState.FAILED, message, at);
+      return;
+    }
+
+    request.retryCount += 1;
+    request.status = RequestState.WAITING;
+    request.path = [];
+    const wait = getBackoffMs(request.retryCount, this.rng.next());
+    this.log(request, at, `${message} Retrying in ${wait}ms.`);
+    MetricsAggregator.addEvent({ type: 'RequestRetried', requestId: request.id, timestamp: now });
+    this.scheduleEvent({
+      id: `evt-retry-${request.id}-${request.retryCount}`,
+      time: now + wait,
+      type: 'REQUEST_RETRY',
+      requestId: request.id,
+      nodeId: this.clientId,
+    });
+  }
+
+  public completeRequest(request: SimRequest, status: RequestState, message: string, nodeId: string): void {
+    if (isFinished(request)) return;
+    this.leaveNode(request);
+    this.leaveTransit(request);
+
+    const now = this.clock.now();
+    request.status = status;
+    request.currentNode = null;
+    request.nextNode = null;
+    request.completedAt = now;
+    request.latency = Math.round(now - request.createdAt);
+    this.log(request, nodeId, message);
+    this.openRequests -= 1;
+
+    MetricsAggregator.addEvent(
+      status === RequestState.COMPLETED
+        ? { type: 'RequestCompleted', requestId: request.id, latency: request.latency, timestamp: now }
+        : { type: 'RequestFailed', requestId: request.id, timestamp: now }
+    );
+
+    if (!request.isUIVisible) {
+      this.requests.delete(request.id);
+      return;
+    }
+    this.dirtyRequestIds.delete(request.id);
+    useSimulationStore.getState().updateRequest(request.id, toUiPatch(request));
+  }
+
+  // --- Where requests are -------------------------------------------------------------------
+
+  public enterTransit(request: SimRequest, targetId: string): void {
+    this.inTransit.set(request.id, targetId);
+    this.transitCounts[targetId] = (this.transitCounts[targetId] ?? 0) + 1;
+    this.markDirty(request);
+  }
+
+  private leaveTransit(request: SimRequest): void {
+    const targetId = this.inTransit.get(request.id);
+    if (targetId === undefined) return;
+    this.inTransit.delete(request.id);
+    this.transitCounts[targetId] -= 1;
+  }
+
+  private leaveNode(request: SimRequest): void {
+    const nodeId = this.atNode.get(request.id);
+    if (nodeId === undefined) return;
+    this.atNode.delete(request.id);
+    request.currentNode = null;
+    this.changeActive(nodeId, -1);
+  }
+
+  private changeActive(nodeId: string, by: 1 | -1): void {
+    this.activeCounts[nodeId] = (this.activeCounts[nodeId] ?? 0) + by;
+    this.countersDirty = true;
+    MetricsAggregator.registerNodeActiveCount(
+      nodeId,
+      this.getNodeName(nodeId),
+      this.getNodeType(nodeId),
+      this.activeCounts[nodeId]
+    );
+  }
+
+  /** The node this request visited just before the one it is leaving now. */
+  public getCaller(request: SimRequest): BaseNode | undefined {
+    return this.registry.get(request.path[request.path.length - 2] ?? '');
+  }
+
+  // --- What nodes may ask -------------------------------------------------------------------
 
   public getVirtualTime(): number {
     return this.clock.now();
   }
 
-  public getGraph(): AdjacencyList {
-    return this.graph;
+  public random(): number {
+    return this.rng.next();
   }
 
   public getNode(id: string): BaseNode | undefined {
     return this.registry.get(id);
   }
 
-  public getRouter(): Router {
-    return this.router;
+  public getNodeType(nodeId: string): string {
+    return this.graph[nodeId]?.node.data?.type || 'api';
   }
 
-  private evaluateAutoScaling(nowMs: number): void {
-    const scalingStore = useScalingStore.getState();
-    const policies = scalingStore.scalingPolicies;
+  public getNodeName(nodeId: string): string {
+    return this.graph[nodeId]?.node.data?.label || nodeId;
+  }
 
-    for (const [nodeId, policy] of Object.entries(policies)) {
-      if (!policy?.enabled) continue;
-      const simNode = this.registry.get(nodeId);
-      if (!simNode) continue;
+  public isAccepting(nodeId: string): boolean {
+    return failureEngineInstance.isAccepting(nodeId, this.clock.now());
+  }
 
-      const { cpuUtilization, queued } = simNode.getMetrics();
+  /** Requests at a node or on their way to it. */
+  public getNodeLoad(nodeId: string): number {
+    return (this.activeCounts[nodeId] ?? 0) + (this.transitCounts[nodeId] ?? 0);
+  }
+
+  public getNodeWeight(nodeId: string): number {
+    const size = (this.graph[nodeId]?.node.data?.instanceSize as InstanceSize | undefined) ?? 'small';
+    return getCapacity(this.getNodeType(nodeId), this.replicas.get(nodeId) ?? 1, size).maxWorkers;
+  }
+
+  // --- Auto-scaling -------------------------------------------------------------------------
+
+  private evaluateAutoScaling(now: number): void {
+    const { scalingPolicies } = useScalingStore.getState();
+
+    for (const [nodeId, policy] of Object.entries(scalingPolicies)) {
+      const node = policy?.enabled ? this.registry.get(nodeId) : undefined;
+      if (!node) continue;
+
+      const { cpuUtilization, queued } = node.getMetrics();
       const observed = policy.metric === 'queue' ? queued : cpuUtilization;
-      const minReplicas = Math.max(1, policy.minReplicas);
-      const maxReplicas = Math.max(minReplicas, policy.maxReplicas);
-      const current = this.currentReplicas.get(nodeId) ?? minReplicas;
-      const last = this.lastScaleTime.get(nodeId) ?? -Infinity;
+      const min = Math.max(1, policy.minReplicas);
+      const max = Math.max(min, policy.maxReplicas);
+      const current = this.replicas.get(nodeId) ?? min;
+      const sinceLast = now - (this.lastScaleTime.get(nodeId) ?? -Infinity);
+      // Scale in well below the scale-out mark, so the node does not flap between two sizes.
+      const lowMark = policy.metric === 'queue' ? 0 : Math.min(25, Math.max(10, policy.threshold * 0.35));
 
-      // Scale OUT when observed metric meets/exceeds threshold after cooldown.
-      if (observed >= policy.threshold && current < maxReplicas && nowMs - last >= policy.scaleOutCooldownMs) {
-        const next = current + 1;
-        this.applyReplicaChange(nodeId, simNode, next, nowMs, 'ScaleOut');
-        continue;
-      }
-
-      // Scale IN (return) when load drops below low watermark after cooldown.
-      const scaleInThreshold = policy.metric === 'queue' ? 0 : Math.min(25, Math.max(10, policy.threshold * 0.35));
-      if (observed <= scaleInThreshold && current > minReplicas && nowMs - last >= policy.scaleInCooldownMs) {
-        const next = current - 1;
-        this.applyReplicaChange(nodeId, simNode, next, nowMs, 'ScaleIn');
+      if (observed >= policy.threshold && current < max && sinceLast >= policy.scaleOutCooldownMs) {
+        this.scaleTo(node, current + 1, now, 'ScaleOut');
+      } else if (observed <= lowMark && current > min && sinceLast >= policy.scaleInCooldownMs) {
+        this.scaleTo(node, current - 1, now, 'ScaleIn');
       }
     }
   }
 
-  private applyReplicaChange(
-    nodeId: string,
-    simNode: BaseNode,
-    nextReplicas: number,
-    nowMs: number,
-    type: 'ScaleOut' | 'ScaleIn'
-  ): void {
-    simNode.setReplicas(nextReplicas);
-    this.currentReplicas.set(nodeId, nextReplicas);
-    this.lastScaleTime.set(nodeId, nowMs);
-    useScalingStore.getState().setNodeReplicas(nodeId, nextReplicas);
+  private scaleTo(node: BaseNode, replicas: number, now: number, type: 'ScaleOut' | 'ScaleIn'): void {
+    const nodeId = node.getNodeId();
+    node.setReplicas(replicas);
+    this.replicas.set(nodeId, replicas);
+    this.lastScaleTime.set(nodeId, now);
+    useScalingStore.getState().setNodeReplicas(nodeId, replicas);
+    this.updateCost();
     MetricsAggregator.addEvent({
       type,
       nodeId,
       nodeName: this.getNodeName(nodeId),
-      timestamp: nowMs,
-      replicas: nextReplicas,
+      timestamp: now,
+      replicas,
     });
   }
 
-  public enterNode(request: SimRequest, nodeId: string): void {
-    const prevNode = this.requestActiveNode.get(request.id);
-    if (prevNode && prevNode !== nodeId) {
-      this.leaveNode(request, prevNode, false);
-    }
-    request.currentNode = nodeId;
-    if (request.path[request.path.length - 1] !== nodeId) {
-      request.path.push(nodeId);
-    }
-    if (this.requestActiveNode.get(request.id) !== nodeId) {
-      this.requestActiveNode.set(request.id, nodeId);
-      const nextActive = (this.activeNodeCounts[nodeId] ?? 0) + 1;
-      this.activeNodeCounts[nodeId] = nextActive;
-      MetricsAggregator.registerNodeActiveCount(
-        nodeId,
-        this.getNodeName(nodeId),
-        this.getNodeType(nodeId),
-        nextActive
-      );
-      this.countersDirty = true;
-    }
-    if (request.isUIVisible) {
-      this.dirtyRequestIds.add(request.id);
-    }
+  private updateCost(): void {
+    useScalingStore
+      .getState()
+      .setEstimatedMonthlyCost(costCalculatorInstance.calculateMonthlyCost(this.graph));
   }
 
-  public leaveNode(request: SimRequest, nodeId: string, countProcessed: boolean = true): void {
-    if (this.requestActiveNode.get(request.id) === nodeId) {
-      this.requestActiveNode.delete(request.id);
-      this.leaveNodeById(nodeId, countProcessed);
-    } else if (countProcessed) {
-      this.processedNodeCounts[nodeId] = (this.processedNodeCounts[nodeId] ?? 0) + 1;
-      this.countersDirty = true;
-    }
-    if (request.currentNode === nodeId) {
-      request.currentNode = null;
-    }
-  }
-
-  public leaveNodeById(nodeId: string, countProcessed: boolean = true): void {
-    const nextActive = Math.max(0, (this.activeNodeCounts[nodeId] ?? 0) - 1);
-    this.activeNodeCounts[nodeId] = nextActive;
-    if (countProcessed) {
-      this.processedNodeCounts[nodeId] = (this.processedNodeCounts[nodeId] ?? 0) + 1;
-    }
-    MetricsAggregator.registerNodeActiveCount(
-      nodeId,
-      this.getNodeName(nodeId),
-      this.getNodeType(nodeId),
-      nextActive
-    );
-    this.countersDirty = true;
-  }
-
-  private flushUiState(force: boolean): void {
-    const now = Date.now();
-    if (!force && now - this.lastUiSyncTime < 100) {
-      return;
-    }
-    this.lastUiSyncTime = now;
-
-    const store = useSimulationStore.getState();
-    if (this.countersDirty) {
-      store.setNodeCounters({ ...this.activeNodeCounts }, { ...this.processedNodeCounts });
-      this.countersDirty = false;
-    }
-
-    if (this.dirtyRequestIds.size > 0) {
-      const patches: Record<string, Partial<SimRequest>> = {};
-      for (const reqId of this.dirtyRequestIds) {
-        const req = this.requestMap.get(reqId);
-        if (req) {
-          patches[reqId] = {
-            status: req.status,
-            currentNode: req.currentNode,
-            nextNode: req.nextNode,
-            path: [...req.path],
-            latency: req.latency,
-            logs: [...req.logs],
-          };
-        }
-      }
-      this.dirtyRequestIds.clear();
-      store.patchRequests(patches);
-    }
-  }
+  // --- What the screen shows ----------------------------------------------------------------
 
   public log(request: SimRequest, nodeId: string, message: string): void {
+    if (!request.isUIVisible) return;
     RequestLogger.append(request, this.clock.now(), nodeId, message);
-    if (request.isUIVisible) {
-      this.dirtyRequestIds.add(request.id);
-    }
+    this.dirtyRequestIds.add(request.id);
   }
 
-  public completeRequest(
-    request: SimRequest,
-    status: RequestState,
-    message: string,
-    nodeId: string
-  ): void {
-    const activeNode = this.requestActiveNode.get(request.id);
-    if (activeNode) {
-      this.leaveNode(request, activeNode, false);
-    }
-
-    request.status = status;
-    request.currentNode = null;
-    request.completedAt = this.clock.now();
-    request.latency = Math.round(request.completedAt - request.createdAt);
-
-    this.log(request, nodeId, message);
-
-    if (request.isUIVisible) {
-      this.dirtyRequestIds.delete(request.id);
-      useSimulationStore.getState().updateRequest(request.id, {
-        status,
-        currentNode: null,
-        path: [...request.path],
-        latency: request.latency,
-        logs: [...request.logs],
-      });
-    }
-
-    if (status === RequestState.COMPLETED) {
-      MetricsAggregator.addEvent({
-        type: 'RequestCompleted',
-        requestId: request.id,
-        latency: request.latency,
-        timestamp: this.clock.now(),
-      });
-    } else {
-      MetricsAggregator.addEvent({
-        type: 'RequestFailed',
-        requestId: request.id,
-        timestamp: this.clock.now(),
-      });
-    }
+  private markDirty(request: SimRequest): void {
+    if (request.isUIVisible) this.dirtyRequestIds.add(request.id);
   }
 
-  public startEdgeAnimation(edgeId: string, requestId: string, arrivalTime: number): void {
-    const animId = `anim-${requestId}-${edgeId}-${this.clock.now()}`;
-    useSimulationStore.getState().addAnimatingEdge(edgeId, requestId, animId);
+  public startEdgeAnimation(edgeId: string, request: SimRequest, arrivalTime: number): void {
+    const dots = this.dotsOnEdge.get(edgeId) ?? 0;
+    if (dots >= MAX_DOTS_PER_EDGE) return;
+    this.dotsOnEdge.set(edgeId, dots + 1);
 
+    const animId = `anim-${request.id}-${edgeId}-${this.clock.now()}`;
+    const durationMs = arrivalTime - this.clock.now();
+    useSimulationStore.getState().addAnimatingEdge(edgeId, request.id, animId, durationMs);
     this.scheduleEvent({
-      id: `evt-edge-clear-${requestId}-${edgeId}`,
+      id: `evt-edge-clear-${animId}`,
       time: arrivalTime,
       type: 'EDGE_TRAVEL',
-      requestId,
+      requestId: request.id,
       edgeId,
       data: { animId },
     });
   }
 
-  public setCacheDecision(requestId: string, hit: boolean): void {
-    this.requestCacheFlags.set(requestId, hit);
+  private endEdgeAnimation(event: SimEvent): void {
+    if (!event.edgeId || !event.data?.animId) return;
+    this.dotsOnEdge.set(event.edgeId, (this.dotsOnEdge.get(event.edgeId) ?? 1) - 1);
+    useSimulationStore.getState().removeAnimatingEdge(event.edgeId, event.data.animId);
   }
 
-  public getCacheDecision(requestId: string): boolean {
-    if (!this.requestCacheFlags.has(requestId)) {
-      this.requestCacheFlags.set(requestId, Math.random() < 0.8);
+  private flushUiState(force: boolean): void {
+    const now = Date.now();
+    if (!force && now - this.lastUiSyncTime < 100) return;
+    this.lastUiSyncTime = now;
+
+    const store = useSimulationStore.getState();
+    if (this.countersDirty) {
+      store.setNodeCounters({ ...this.activeCounts }, { ...this.processedCounts });
+      this.countersDirty = false;
     }
-    return this.requestCacheFlags.get(requestId)!;
+    if (this.dirtyRequestIds.size > 0) {
+      const patches: Record<string, Partial<SimRequest>> = {};
+      for (const id of this.dirtyRequestIds) {
+        const request = this.requests.get(id);
+        if (request) patches[id] = toUiPatch(request);
+      }
+      this.dirtyRequestIds.clear();
+      store.patchRequests(patches);
+    }
   }
+}
 
-  public handleRequestFailure(req: SimRequest, message: string, nodeId: string): void {
-    this.completeRequest(req, RequestState.FAILED, message, nodeId);
-  }
+function isFinished(request: SimRequest): boolean {
+  return request.status === RequestState.COMPLETED || request.status === RequestState.FAILED;
+}
 
-  public getNodeType(nodeId: string): string {
-    return this.graph[nodeId]?.node?.data?.type || 'api';
-  }
-
-  public getNodeName(nodeId: string): string {
-    return this.graph[nodeId]?.node?.data?.label || nodeId;
-  }
+/** Copies of what the panels show, because the engine keeps changing the original. */
+function toUiPatch(request: SimRequest): Partial<SimRequest> {
+  return {
+    status: request.status,
+    currentNode: request.currentNode,
+    nextNode: request.nextNode,
+    path: [...request.path],
+    latency: request.latency,
+    completedAt: request.completedAt,
+    cacheHit: request.cacheHit,
+    retryCount: request.retryCount,
+    logs: [...request.logs],
+  };
 }
 
 export const simulatorInstance = new SimulationEngine();
