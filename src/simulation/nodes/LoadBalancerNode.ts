@@ -6,6 +6,11 @@ import { WorkerNode } from './WorkerNode';
 
 export class LoadBalancerNode extends WorkerNode {
   private readonly balancer = new Balancer();
+  private lastTargetId?: string;
+
+  public override getDetails() {
+    return { ...super.getDetails(), lastTargetId: this.lastTargetId };
+  }
 
   protected next(request: SimRequest): void {
     if (this.outgoingLinks.length === 0) {
@@ -29,6 +34,7 @@ export class LoadBalancerNode extends WorkerNode {
       return;
     }
     this.log(request, `Sent to ${this.engine.getNodeName(target.id)} (${algo}).`);
+    this.lastTargetId = target.id;
     target.link.transmit(request);
   }
 }

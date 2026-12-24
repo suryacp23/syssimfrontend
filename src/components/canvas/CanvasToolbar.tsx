@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { useReactFlow, useOnSelectionChange, Node, Edge } from '@xyflow/react';
 import { useCanvasStore } from '@/store/canvasStore';
 import { Button } from '@/components/ui/button';
-import { ZoomIn, ZoomOut, Maximize, Trash2, Save, Loader2, Keyboard, Undo2, Redo2 } from 'lucide-react';
+import { ZoomIn, ZoomOut, Expand, Maximize, Trash2, Save, Loader2, Keyboard, Undo2, Redo2 } from 'lucide-react';
+import { COMPACT_NODE_HEIGHT, NODE_HEIGHT } from '@/types/node';
 import { useSaveDiagram } from '@/hooks/useSaveDiagram';
 import { toast } from 'sonner';
 import {
@@ -37,6 +38,16 @@ export function CanvasToolbar() {
   };
 
   const dirty = activeProjectId ? isDirty[activeProjectId] : false;
+  const enlargeNodes = useCanvasStore((state) => state.enlargeNodes);
+  const hasCompactNodes = (activeProjectId ? (projects[activeProjectId]?.nodes ?? []) : []).some(
+    (node) => (node.data.height ?? NODE_HEIGHT) < COMPACT_NODE_HEIGHT
+  );
+
+  const handleEnlarge = () => {
+    enlargeNodes();
+    // The new sizes have to be drawn before the view can be fitted to them.
+    setTimeout(() => fitView({ duration: 800, padding: 0.2, maxZoom: 1.2 }), 50);
+  };
 
   const handleSave = useCallback((isAutoSave = false) => {
     if (!activeProjectId) return;
@@ -139,6 +150,12 @@ export function CanvasToolbar() {
       <Button variant="ghost" size="icon" onClick={() => fitView({ duration: 800, padding: 0.3, maxZoom: 1.2 })} title="Fit View">
         <Maximize className="w-4 h-4" />
       </Button>
+      {hasCompactNodes && (
+        <Button variant="ghost" size="sm" onClick={handleEnlarge} className="gap-2 cursor-pointer" title="Make the components big enough to show them at work">
+          <Expand className="w-4 h-4" />
+          Show details
+        </Button>
+      )}
       
       <div className="w-px h-6 bg-border mx-1" />
       

@@ -18,7 +18,7 @@ export class FailureEngine {
   }
 
   public updateNodeHealth(graph: AdjacencyList, now: number): void {
-    const { config, healthStatus, setNodeHealth } = useFailureStore.getState();
+    const { config, healthStatus, downNodes, setNodeHealth } = useFailureStore.getState();
     const nodes = Object.values(graph).map(({ node }) => node);
     // "Server crash" takes down the first API server, so a load balancer can route around it.
     const crashedId = config.serverCrash
@@ -27,7 +27,7 @@ export class FailureEngine {
 
     this.downNodes = new Set(
       nodes
-        .filter((node) => node.id === crashedId || isTypeDown(node.data?.type, config))
+        .filter((node) => node.id === crashedId || downNodes[node.id] || isTypeDown(node.data?.type, config))
         .map((node) => node.id)
     );
 

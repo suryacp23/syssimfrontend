@@ -49,6 +49,11 @@ export abstract class BaseNode {
     return { cpuUtilization: 0, queued: 0 };
   }
 
+  /** What only this kind of component can tell about itself. */
+  public getDetails(): { workers: number; hitRate?: number; lastTargetId?: string } {
+    return { workers: 0 };
+  }
+
   protected log(request: SimRequest, message: string): void {
     this.engine.log(request, this.nodeId, message);
   }

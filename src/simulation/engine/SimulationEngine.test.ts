@@ -169,6 +169,24 @@ describe('load balancing', () => {
     expect(processed('b')).toBeGreaterThan(processed('a') * 2);
   });
 
+  it('routes around a server that is switched off, and uses it again when it is back', () => {
+    useFailureStore.getState().toggleNodeDown('b');
+    run(nodes(), links);
+    expect([processed('a'), processed('b')]).toEqual([50, 0]);
+
+    const { metrics } = run(nodes(), links, (now) => {
+      if (now > 2000 && useFailureStore.getState().downNodes.b) useFailureStore.getState().toggleNodeDown('b');
+    });
+    expect(processed('b')).toBeGreaterThan(0);
+    expect(metrics.failedRequests).toBe(0);
+  });
+
+  it('tells the canvas which server was picked last', () => {
+    const engine = start(nodes(), links);
+    for (let i = 0; i < 40; i++) engine.tick(50, 1);
+    expect(['a', 'b']).toContain(engine.getNode('lb')!.getDetails().lastTargetId);
+  });
+
   it('sends nothing to a crashed server', () => {
     config({ serverCrash: true });
     const { metrics } = run(nodes(), links);

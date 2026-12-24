@@ -84,6 +84,14 @@ export class WorkerPool {
     return this.running.size;
   }
 
+  public get size(): number {
+    return this.maxWorkers;
+  }
+
+  public get queueLimit(): number {
+    return this.maxQueue;
+  }
+
   public get queued(): number {
     return this.waiting.length;
   }

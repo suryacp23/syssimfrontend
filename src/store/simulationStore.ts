@@ -27,6 +27,20 @@ const initialMetrics: SimMetrics = {
   cacheMisses: 0,
 };
 
+/** What a component is doing right now, for the picture on its node. */
+export interface NodeLive {
+  /** Requests finished per second of simulated time, smoothed. */
+  rate: number;
+  /** Share of its capacity in use, 0 to 1. */
+  utilization: number;
+  workers: number;
+  waiting: number;
+  /** Cache hits in percent, for Redis and CDN. */
+  hitRate?: number;
+  /** Load balancer: the component it picked last. */
+  lastTargetId?: string;
+}
+
 export type SimulationMode = 'des' | 'docker';
 
 interface SimulationState {
@@ -38,6 +52,7 @@ interface SimulationState {
   activeNodes: Record<string, number>;
   animatingEdges: Record<string, { id: string; requestId: string; durationMs?: number }[]>;
   processedNodes: Record<string, number>;
+  nodeLive: Record<string, NodeLive>;
   metrics: SimMetrics;
   speed: number;
   selectedRequestId: string | null;
@@ -54,6 +69,7 @@ interface SimulationState {
 
   setRequests: (requests: SimRequest[]) => void;
   updateRequest: (requestId: string, updates: Partial<SimRequest>) => void;
+  setNodeLive: (nodeLive: Record<string, NodeLive>) => void;
   setNodeCounters: (activeNodes: Record<string, number>, processedNodes: Record<string, number>) => void;
   patchRequests: (patches: Record<string, Partial<SimRequest>>) => void;
   incrementActiveNode: (nodeId: string) => void;
@@ -73,6 +89,7 @@ export const useSimulationStore = create<SimulationState>((set) => ({
   activeNodes: {},
   animatingEdges: {},
   processedNodes: {},
+  nodeLive: {},
   metrics: initialMetrics,
   speed: 1,
   selectedRequestId: null,
@@ -95,6 +112,7 @@ export const useSimulationStore = create<SimulationState>((set) => ({
       activeNodes: {},
       animatingEdges: {},
       processedNodes: {},
+      nodeLive: {},
       selectedRequestId: null,
       metrics: initialMetrics,
     });
@@ -112,6 +130,7 @@ export const useSimulationStore = create<SimulationState>((set) => ({
       activeNodes: {},
       animatingEdges: {},
       processedNodes: {},
+      nodeLive: {},
       selectedRequestId: null,
       metrics: initialMetrics,
     });
@@ -135,6 +154,7 @@ export const useSimulationStore = create<SimulationState>((set) => ({
       activeNodes: {},
       animatingEdges: {},
       processedNodes: {},
+      nodeLive: {},
       selectedRequestId: null,
       validationErrors: [],
       metrics: initialMetrics,
@@ -159,6 +179,10 @@ export const useSimulationStore = create<SimulationState>((set) => ({
 
   setRequests: (requests) => {
     set({ requests });
+  },
+
+  setNodeLive: (nodeLive) => {
+    set({ nodeLive });
   },
 
   setNodeCounters: (activeNodes, processedNodes) => {

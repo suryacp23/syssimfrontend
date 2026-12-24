@@ -13,7 +13,7 @@ import {
   DEFAULT_PROCESSING_MS,
   numberSetting,
 } from '@/simulation/load/defaults';
-import { InstanceSize } from '@/types/node';
+import { InstanceSize, NODE_HEIGHT, NODE_WIDTH } from '@/types/node';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -49,8 +49,8 @@ export function NodeProperties() {
 
   const nodeType = selectedNode?.data.type as string | undefined;
   const label = selectedNode?.data.label ?? '';
-  const width = selectedNode?.data.width ?? 150;
-  const height = selectedNode?.data.height ?? 60;
+  const width = selectedNode?.data.width ?? NODE_WIDTH;
+  const height = selectedNode?.data.height ?? NODE_HEIGHT;
   const instanceSize = (selectedNode?.data.instanceSize as InstanceSize | undefined) ?? 'small';
   const defaultTime = DEFAULT_PROCESSING_MS[nodeType ?? ''] ?? DEFAULT_PROCESSING_MS.api;
   const processingTime =
@@ -86,16 +86,8 @@ export function NodeProperties() {
   }, [isRunning, requests, selectedNodeId]);
 
   if (isRunning) {
-    if (!selectedNode) {
-      return (
-        <aside className="w-80 border-l p-4 shrink-0 bg-card overflow-y-auto flex flex-col">
-          <h2 className="text-sm font-semibold mb-4 text-muted-foreground uppercase tracking-wider">Live Node Data</h2>
-          <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground text-center">
-            Select a node to track its active virtual users
-          </div>
-        </aside>
-      );
-    }
+    // Nothing to show, so leave the space to the diagram
+    if (!selectedNode) return null;
 
     return (
       <aside className="w-80 border-l p-4 shrink-0 bg-card overflow-y-auto flex flex-col">
@@ -254,12 +246,12 @@ export function NodeProperties() {
   };
 
   const handleWidthChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = parseInt(e.target.value) || 150;
+    const val = parseInt(e.target.value) || NODE_WIDTH;
     if (selectedNode) updateNodeData(selectedNode.id, { width: val });
   };
 
   const handleHeightChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = parseInt(e.target.value) || 60;
+    const val = parseInt(e.target.value) || NODE_HEIGHT;
     if (selectedNode) updateNodeData(selectedNode.id, { height: val });
   };
 

@@ -18,11 +18,13 @@ export interface NodeSettings {
 /** A node that needs a free worker for each request: it waits for one, works, then moves on. */
 export abstract class WorkerNode extends BaseNode {
   private readonly pool: WorkerPool;
+  private hits = 0;
+  private lookups = 0;
 
   constructor(
     nodeId: string,
     engine: SimulationEngine,
-    protected readonly settings: NodeSettings,
+    public readonly settings: NodeSettings,
     queueTimeoutMs?: number
   ) {
     super(nodeId, engine);
@@ -37,6 +39,13 @@ export abstract class WorkerNode extends BaseNode {
 
   public override getMetrics(): { cpuUtilization: number; queued: number } {
     return { cpuUtilization: this.pool.utilization, queued: this.pool.queued };
+  }
+
+  public override getDetails(): { workers: number; hitRate?: number; lastTargetId?: string } {
+    return {
+      workers: this.pool.size,
+      hitRate: this.lookups > 0 ? Math.round((this.hits / this.lookups) * 100) : undefined,
+    };
   }
 
   public override receive(request: SimRequest): void {
@@ -84,6 +93,8 @@ export abstract class WorkerNode extends BaseNode {
   protected isCacheHit(request: SimRequest): boolean {
     const hit = this.engine.random() * 100 < this.settings.cacheHitRate;
     request.cacheHit = hit;
+    this.lookups += 1;
+    if (hit) this.hits += 1;
     this.log(request, hit ? 'Cache Hit!' : 'Cache Miss!');
     MetricsAggregator.addEvent({
       type: hit ? 'CacheHit' : 'CacheMiss',

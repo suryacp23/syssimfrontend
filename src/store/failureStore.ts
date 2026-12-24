@@ -19,9 +19,12 @@ export type NodeHealthStatus = 'healthy' | 'slow' | 'degraded' | 'unavailable';
 interface FailureState {
   config: FailureConfig;
   healthStatus: Record<string, NodeHealthStatus>;
+  /** Single components switched off by hand on the canvas. */
+  downNodes: Record<string, boolean>;
   
   setConfig: (config: Partial<FailureConfig>) => void;
   setNodeHealth: (nodeId: string, status: NodeHealthStatus) => void;
+  toggleNodeDown: (nodeId: string) => void;
   resetFailures: () => void;
 }
 
@@ -42,6 +45,7 @@ const defaultConfig: FailureConfig = {
 export const useFailureStore = create<FailureState>((set) => ({
   config: { ...defaultConfig },
   healthStatus: {},
+  downNodes: {},
 
   setConfig: (updates) => set((state) => ({
     config: { ...state.config, ...updates }
@@ -54,8 +58,13 @@ export const useFailureStore = create<FailureState>((set) => ({
     }
   })),
 
+  toggleNodeDown: (nodeId) => set((state) => ({
+    downNodes: { ...state.downNodes, [nodeId]: !state.downNodes[nodeId] }
+  })),
+
   resetFailures: () => set({
     config: { ...defaultConfig },
-    healthStatus: {}
+    healthStatus: {},
+    downNodes: {}
   })
 }));

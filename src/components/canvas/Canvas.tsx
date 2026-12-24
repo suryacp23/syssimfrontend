@@ -21,7 +21,7 @@ import { CustomNode } from './CustomNode';
 import { CustomEdge } from './CustomEdge';
 import { CanvasToolbar } from './CanvasToolbar';
 import { SimulationControls } from './SimulationControls';
-import { SystemNodeType, SystemNodeData } from '@/types/node';
+import { SystemNodeType, SystemNodeData, NODE_HEIGHT, NODE_WIDTH } from '@/types/node';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useSimulation } from '@/hooks/useSimulation';
 import { ContextMenu } from './ContextMenu';
@@ -100,7 +100,7 @@ export function Canvas() {
         id: uuidv4(),
         type: 'custom',
         position,
-        data: { label, type, width: 150, height: 60 } as SystemNodeData,
+        data: { label, type, width: NODE_WIDTH, height: NODE_HEIGHT } as SystemNodeData,
       };
 
       addNode(newNode);
@@ -273,7 +273,7 @@ export function Canvas() {
           zoomable 
           pannable 
           className="!bottom-4 !right-4 !border-zinc-800 !rounded-xl overflow-hidden shadow-md"
-          style={{ backgroundColor: '#09090b' }} // zinc-950
+          style={{ width: 140, height: 96, backgroundColor: '#09090b' }} // zinc-950
           maskColor="#27272a80" // zinc-800 with opacity for the mask
           nodeColor="#52525b" // zinc-500 for nodes in the minimap
         />

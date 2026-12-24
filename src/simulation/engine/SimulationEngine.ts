@@ -5,7 +5,7 @@ import type { SystemNode } from '@/store/canvasStore';
 import { useFailureStore } from '@/store/failureStore';
 import { useMetricsStore } from '@/store/metricsStore';
 import { useScalingStore } from '@/store/scalingStore';
-import { useSimulationStore } from '@/store/simulationStore';
+import { useSimulationStore, type NodeLive } from '@/store/simulationStore';
 import type { InstanceSize } from '@/types/node';
 
 import { failureEngineInstance, type FailureKind } from '../failure/FailureEngine';
@@ -27,7 +27,7 @@ import { DatabaseNode } from '../nodes/DatabaseNode';
 import { LoadBalancerNode } from '../nodes/LoadBalancerNode';
 import { QueueNode } from '../nodes/QueueNode';
 import { RedisNode } from '../nodes/RedisNode';
-import type { NodeSettings } from '../nodes/WorkerNode';
+import { WorkerNode, type NodeSettings } from '../nodes/WorkerNode';
 import { RequestFactory } from '../request/RequestFactory';
 import { RequestGenerator } from '../request/RequestGenerator';
 import { RequestLogger } from '../request/RequestLogger';
@@ -72,6 +72,9 @@ export class SimulationEngine {
 
   private dirtyRequestIds = new Set<string>();
   private countersDirty = false;
+  /** Smoothed requests per second of each node, and what it was measured from. */
+  private rates = new Map<string, number>();
+  private lastRateSample = { time: 0, processed: {} as Record<string, number> };
   private lastUiSyncTime = 0;
 
   public init(nodes: SystemNode[], edges: Edge[]): void {
@@ -93,6 +96,8 @@ export class SimulationEngine {
     this.dirtyRequestIds.clear();
     this.countersDirty = false;
     this.lastUiSyncTime = 0;
+    this.rates.clear();
+    this.lastRateSample = { time: 0, processed: {} };
 
     MetricsAggregator.init();
     failureEngineInstance.reset();
@@ -531,6 +536,34 @@ export class SimulationEngine {
     useSimulationStore.getState().removeAnimatingEdge(event.edgeId, event.data.animId);
   }
 
+  private describeNodes(finished: boolean): Record<string, NodeLive> {
+    const now = this.clock.now();
+    const seconds = (now - this.lastRateSample.time) / 1000;
+    const live: Record<string, NodeLive> = {};
+
+    for (const node of this.registry.getAll()) {
+      const id = node.getNodeId();
+      const done = (this.processedCounts[id] ?? 0) - (this.lastRateSample.processed[id] ?? 0);
+      const before = this.rates.get(id) ?? 0;
+      const rate = finished ? 0 : seconds > 0 ? before + (done / seconds - before) * 0.3 : before;
+      this.rates.set(id, rate);
+
+      const { cpuUtilization, queued } = node.getMetrics();
+      const details = node.getDetails();
+      const workSeconds = node instanceof WorkerNode ? node.settings.processingMs / 1000 : 0;
+      // Fast components look idle in most samples, so go by the work they get through as well.
+      const byRate = details.workers > 0 ? (rate * workSeconds) / details.workers : 0;
+      live[id] = {
+        ...details,
+        rate: Math.round(rate),
+        waiting: queued,
+        utilization: finished ? 0 : queued > 0 ? 1 : Math.min(1, Math.max(cpuUtilization / 100, byRate)),
+      };
+    }
+    this.lastRateSample = { time: now, processed: { ...this.processedCounts } };
+    return live;
+  }
+
   private flushUiState(force: boolean): void {
     const now = Date.now();
     if (!force && now - this.lastUiSyncTime < 100) return;
@@ -541,6 +574,7 @@ export class SimulationEngine {
       store.setNodeCounters({ ...this.activeCounts }, { ...this.processedCounts });
       this.countersDirty = false;
     }
+    store.setNodeLive(this.describeNodes(force));
     if (this.dirtyRequestIds.size > 0) {
       const patches: Record<string, Partial<SimRequest>> = {};
       for (const id of this.dirtyRequestIds) {

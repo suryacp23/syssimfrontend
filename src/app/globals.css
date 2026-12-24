@@ -148,3 +148,15 @@
   border-radius: 6px;
   box-shadow: 0 0 10px rgba(59, 130, 246, 0.1);
 }
+
+/* Colours of the machines drawn on the canvas nodes */
+.node-scene {
+  --scene-face: oklch(0.97 0 0);
+  --scene-line: oklch(0.72 0 0);
+  --scene-dim: oklch(0.86 0 0);
+}
+.dark .node-scene {
+  --scene-face: oklch(0.26 0 0);
+  --scene-line: oklch(0.52 0 0);
+  --scene-dim: oklch(0.36 0 0);
+}
