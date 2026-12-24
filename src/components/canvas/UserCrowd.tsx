@@ -5,6 +5,7 @@ import { ChevronDown, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { cn } from '@/lib/utils';
 import { simulatorInstance } from '@/simulation/engine/SimulationEngine';
+import { Random } from '@/simulation/engine/Random';
 import type { Crowd, UserDot } from '@/simulation/request/UserTracker';
 import { useCanvasStore } from '@/store/canvasStore';
 import { useScalingStore } from '@/store/scalingStore';
@@ -152,15 +153,32 @@ function Row({ color, name, count, isLive }: { color: string; name: string; coun
   );
 }
 
+/**
+ * A fixed random place for each dot. Users start one after another, so in their own order the
+ * colours would sweep over the square as if the requests stood in line.
+ */
+let places: number[] = [];
+function scatter(count: number): number[] {
+  if (places.length === count) return places;
+  const random = new Random();
+  places = Array.from({ length: count }, (_, i) => i);
+  for (let i = count - 1; i > 0; i--) {
+    const j = Math.floor(random.next() * (i + 1));
+    [places[i], places[j]] = [places[j], places[i]];
+  }
+  return places;
+}
+
 function drawDots(context: CanvasRenderingContext2D, dots: UserDot[], colors: { idle: string; failed: string }): void {
   const columns = Math.ceil(Math.sqrt(dots.length));
   const cell = SIZE / columns;
   const radius = Math.min(cell * 0.36, 9);
+  const place = scatter(dots.length);
   context.clearRect(0, 0, SIZE, SIZE);
 
   dots.forEach((dot, i) => {
-    const x = (i % columns) * cell + cell / 2;
-    const y = Math.floor(i / columns) * cell + cell / 2;
+    const x = (place[i] % columns) * cell + cell / 2;
+    const y = Math.floor(place[i] / columns) * cell + cell / 2;
     if (dot.hasFailed) {
       // A cross, because red already belongs to Redis
       const arm = radius * 0.8;
