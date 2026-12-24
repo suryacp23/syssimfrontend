@@ -1,11 +1,10 @@
 import React from 'react';
-import { useScalingStore } from '@/store/scalingStore';
+import { useScalingStore, LoadBalancerAlgo } from '@/store/scalingStore';
 import { useCanvasStore } from '@/store/canvasStore';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
-import { Activity, Users, Settings2, ShieldCheck, Database, Server } from 'lucide-react';
-import { TrafficPatternType } from '@/simulation/load/TrafficPattern';
-import { ScalingPolicy, DEFAULT_SCALING_POLICY } from '@/simulation/load/ScalingPolicy';
+import { Activity, Users, Settings2, Server } from 'lucide-react';
+import { DEFAULT_SCALING_POLICY, ScalingMetric } from '@/simulation/load/ScalingPolicy';
 
 export function LoadPanel() {
   const { 
@@ -119,7 +118,7 @@ export function LoadPanel() {
               <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Load Balancer Algorithm</label>
               <select 
                 value={loadBalancerAlgo} 
-                onChange={(e) => setLoadBalancerAlgo(e.target.value as any)}
+                onChange={(e) => setLoadBalancerAlgo(e.target.value as LoadBalancerAlgo)}
                 className="w-full px-3 py-2 rounded-lg text-sm bg-background border border-zinc-200 dark:border-zinc-800 outline-none focus:border-emerald-500"
               >
                 <option value="roundRobin">Round Robin</option>
@@ -159,7 +158,7 @@ export function LoadPanel() {
                           <label className="text-xs text-zinc-500">Metric</label>
                           <select 
                             value={policy.metric}
-                            onChange={(e) => setScalingPolicy(node.id, { ...policy, metric: e.target.value as any })}
+                            onChange={(e) => setScalingPolicy(node.id, { ...policy, metric: e.target.value as ScalingMetric })}
                             className="w-full px-2 py-1.5 rounded-md text-xs bg-background border border-zinc-200 dark:border-zinc-800"
                           >
                             <option value="cpu">CPU Utilization %</option>

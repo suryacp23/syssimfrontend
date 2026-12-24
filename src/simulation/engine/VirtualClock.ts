@@ -11,6 +11,12 @@ export class VirtualClock {
     }
   }
 
+  public advanceTo(timeMs: number): void {
+    if (timeMs > this.time) {
+      this.time = timeMs;
+    }
+  }
+
   public reset(): void {
     this.time = 0;
   }

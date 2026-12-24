@@ -64,7 +64,8 @@ self.onmessage = (e: MessageEvent) => {
 
     // Return the generated events back to the main thread
     self.postMessage({ type: 'SUCCESS', events });
-  } catch (error: any) {
-    self.postMessage({ type: 'ERROR', message: error.message });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Load generation failed';
+    self.postMessage({ type: 'ERROR', message });
   }
 };

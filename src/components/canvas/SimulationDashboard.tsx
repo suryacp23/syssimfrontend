@@ -20,11 +20,9 @@ export function SimulationDashboard() {
   const selectedRequest = requests.find(r => r.id === selectedRequestId);
 
   const hitRate = metrics.cacheHitRatio;
-  const activeVUs = new Set(
-    requests
-      .filter(r => r.status === 'PROCESSING' || r.status === 'QUEUED' || r.status === 'WAITING' || r.status === 'CREATED' || r.status === 'NETWORK')
-      .map(r => r.id.split('-')[1])
-  ).size;
+  const totalRequests = metrics.totalRequests || totalGenerated;
+  const finishedRequests = metrics.completedRequests + metrics.failedRequests;
+  const activeCount = metrics.activeRequests;
 
   const getNodeLabel = (nodeId: string) => {
     const node = nodes.find(n => n.id === nodeId);
@@ -75,15 +73,15 @@ export function SimulationDashboard() {
             <div className="absolute top-0 right-0 p-2 opacity-10">
               <Activity className="w-8 h-8 text-blue-500" />
             </div>
-            <span className="text-[10px] font-black text-blue-600 dark:text-blue-400 uppercase">Active VUs</span>
+            <span className="text-[10px] font-black text-blue-600 dark:text-blue-400 uppercase">Active Reqs</span>
             <span className="text-lg font-extrabold flex items-baseline gap-1">
-              {activeVUs} 
-              <span className="text-[10px] text-muted-foreground font-medium">live users</span>
+              {activeCount}
+              <span className="text-[10px] text-muted-foreground font-medium">in flight</span>
             </span>
           </div>
           <div className="p-3 bg-muted/40 border rounded-xl flex flex-col gap-1">
             <span className="text-[10px] font-black text-muted-foreground uppercase">Requests Run</span>
-            <span className="text-lg font-extrabold">{requests.length} <span className="text-sm text-muted-foreground font-medium">/ {totalGenerated}</span></span>
+            <span className="text-lg font-extrabold">{finishedRequests} <span className="text-sm text-muted-foreground font-medium">/ {totalRequests}</span></span>
           </div>
           <div className="p-3 bg-muted/40 border rounded-xl flex flex-col gap-1 col-span-2">
             <span className="text-[10px] font-black text-muted-foreground uppercase">Cache Hit Rate</span>

@@ -2,14 +2,13 @@ import { SimEvent } from '../types/Event';
 import { SimRequest } from '../request/SimRequest';
 import { RequestState } from '../request/RequestState';
 import { SimulationEngine } from '../engine/SimulationEngine';
+import { NetworkLink } from '../network/NetworkLink';
 import { MetricsAggregator } from '@/metrics/aggregator/MetricsAggregator';
-
 
 export abstract class BaseNode {
   protected nodeId: string;
   protected engine: SimulationEngine;
-  
-  // Track requests currently sitting at this node (queued or processing)
+  protected outgoingLinks: NetworkLink[] = [];
   protected queue: SimRequest[] = [];
 
   constructor(nodeId: string, engine: SimulationEngine) {
@@ -21,50 +20,48 @@ export abstract class BaseNode {
     return this.nodeId;
   }
 
-  public setReplicas(replicas: number): void {
-    // Override in specific nodes if they need to scale pools
+  public addOutgoingLink(link: NetworkLink): void {
+    this.outgoingLinks.push(link);
   }
 
-  public getMetrics(): { cpuUtilization: number, queued: number } {
+  public getOutgoingLinks(): readonly NetworkLink[] {
+    return this.outgoingLinks;
+  }
+
+  public setReplicas(_replicas: number): void {
+    void _replicas;
+  }
+
+  public getMetrics(): { cpuUtilization: number; queued: number } {
     return { cpuUtilization: 0, queued: this.queue.length };
   }
 
-  protected log(request: SimRequest, message: string) {
+  protected log(request: SimRequest, message: string): void {
     this.engine.log(request, this.nodeId, message);
   }
 
-  protected completeNodeRequest(request: SimRequest, status: RequestState, message: string) {
+  protected completeNodeRequest(request: SimRequest, status: RequestState, message: string): void {
     this.engine.completeRequest(request, status, message, this.nodeId);
   }
 
-  protected recordNodeMetrics(latency: number) {
+  protected recordNodeMetrics(latency: number, request?: SimRequest): void {
     MetricsAggregator.addEvent({
       type: 'NodeVisited',
       nodeId: this.nodeId,
       nodeName: this.engine.getNodeName(this.nodeId),
       nodeType: this.engine.getNodeType(this.nodeId),
       latency,
-      timestamp: this.engine.getVirtualTime()
+      timestamp: this.engine.getVirtualTime(),
     });
+    if (request) {
+      this.engine.leaveNode(request, this.nodeId);
+    } else {
+      this.engine.leaveNodeById(this.nodeId);
+    }
   }
 
-  /**
-   * Called by the engine or network link when a packet/event arrives at this node.
-   */
   public abstract receive(event: SimEvent, request: SimRequest): void;
-
-  /**
-   * Internal mechanism to start processing a request
-   */
   protected abstract process(request: SimRequest): void;
-
-  /**
-   * Internal mechanism to complete processing
-   */
   protected abstract complete(request: SimRequest): void;
-
-  /**
-   * Forward a request to the next node/link.
-   */
   protected abstract forward(request: SimRequest): void;
 }

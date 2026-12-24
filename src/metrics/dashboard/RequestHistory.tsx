@@ -203,7 +203,7 @@ export function RequestHistory() {
           <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
             <CornerDownRight className="w-8 h-8 text-muted-foreground/45 mb-2 animate-bounce" />
             <h4 className="font-extrabold text-muted-foreground/80">Select a Request to Inspect Traces</h4>
-            <p className="text-xs text-muted-foreground/60 max-w-xs mt-1">Select from the history on the left to see the request's precise hop-by-hop latency breakdown and routing log.</p>
+            <p className="text-xs text-muted-foreground/60 max-w-xs mt-1">Select from the history on the left to see the request&apos;s precise hop-by-hop latency breakdown and routing log.</p>
           </div>
         )}
       </div>

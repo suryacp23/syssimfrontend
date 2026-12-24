@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useRef, useEffect, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ReactFlow,
   MiniMap,
@@ -10,7 +10,7 @@ import {
   NodeMouseHandler,
   Connection,
   Edge,
-  HandleType,
+  IsValidConnection,
 } from '@xyflow/react';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -58,8 +58,9 @@ export function Canvas() {
     sendToBack,
   } = useCanvasStore();
 
-  const nodes = activeProjectId ? projects[activeProjectId]?.nodes || [] : [];
-  const edges = activeProjectId ? projects[activeProjectId]?.edges || [] : [];
+  const projectData = activeProjectId ? projects[activeProjectId] : undefined;
+  const nodes = useMemo(() => projectData?.nodes ?? [], [projectData?.nodes]);
+  const edges = useMemo(() => projectData?.edges ?? [], [projectData?.edges]);
 
   // Register Keyboard Shortcuts
   useKeyboardShortcuts();
@@ -136,8 +137,8 @@ export function Canvas() {
   }, []);
 
   // Context Menu Handlers
-  const onNodeContextMenu = useCallback(
-    (event: React.MouseEvent, node: any) => {
+  const onNodeContextMenu: NodeMouseHandler = useCallback(
+    (event, node) => {
       event.preventDefault();
       setContextMenu({
         x: event.clientX,
@@ -221,8 +222,8 @@ export function Canvas() {
   );
 
   // Connection Validation (Prevent self-loops and duplicate edges)
-  const isValidConnection = useCallback(
-    (connection: any) => {
+  const isValidConnection: IsValidConnection = useCallback(
+    (connection) => {
       // Prevent connecting to self
       if (connection.source === connection.target) return false;
 
@@ -234,9 +235,7 @@ export function Canvas() {
           edge.target === connection.target &&
           edge.targetHandle === connection.targetHandle
       );
-      if (exists) return false;
-
-      return true;
+      return !exists;
     },
     [edges]
   );

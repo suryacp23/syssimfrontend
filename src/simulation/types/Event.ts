@@ -1,24 +1,26 @@
+export interface SimEventData {
+  animId?: string;
+  reason?: string;
+  callback?: () => void;
+}
+
+export type SimEventType =
+  | 'REQUEST_START'
+  | 'REQUEST_CREATED'
+  | 'NODE_ARRIVE'
+  | 'NODE_RECEIVED'
+  | 'NODE_COMPLETE'
+  | 'EDGE_TRAVEL'
+  | 'REQUEST_COMPLETED'
+  | 'REQUEST_FAILED';
+
 export interface SimEvent {
   id: string;
   time: number;
-  type: 
-    | 'REQUEST_START' | 'NODE_ARRIVE' | 'NODE_COMPLETE' | 'EDGE_TRAVEL' // Legacy
-    | 'REQUEST_CREATED' 
-    | 'NODE_RECEIVED' 
-    | 'QUEUED' 
-    | 'THREAD_ASSIGNED' 
-    | 'CPU_ASSIGNED' 
-    | 'CPU_RELEASED' 
-    | 'CACHE_HIT' 
-    | 'CACHE_MISS' 
-    | 'DB_CONNECTION_ACQUIRED' 
-    | 'DB_CONNECTION_RELEASED' 
-    | 'NETWORK_TRAVEL' 
-    | 'REQUEST_COMPLETED' 
-    | 'REQUEST_FAILED';
+  type: SimEventType;
   requestId: string;
   nodeId?: string;
   edgeId?: string;
   targetNodeId?: string;
-  data?: any;
+  data?: SimEventData;
 }

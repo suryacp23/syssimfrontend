@@ -1,0 +1,268 @@
+import { Edge } from '@xyflow/react';
+import { SystemNode } from '@/store/canvasStore';
+import { buildServiceNameMap } from '@/lib/export/types';
+import { SandboxStatusResponse } from '@/services/sandboxService';
+import { useSimulationStore } from '@/store/simulationStore';
+import { useMetricsStore, AggregateMetrics, NodeMetricsSummary, TimeSeriesDataPoint } from '@/store/metricsStore';
+import { SimRequest } from '@/simulation/request/SimRequest';
+import { RequestState } from '@/simulation/request/RequestState';
+
+const API_LOG_RE = /^\[([^\]]+)\]\s+\S+\s+(\S+)\s+->\s+(\d{3})\s+\((\d+)ms\)(?:\s+downstream=\[([^\]]*)\])?/;
+const NGINX_LOG_RE = /"GET\s+\/(?!health)[^"]*"\s+(\d{3})/;
+
+export function countServiceRequestLines(lines: readonly string[]): number {
+  let count = 0;
+  for (const line of lines) {
+    if (API_LOG_RE.test(line) || NGINX_LOG_RE.test(line)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+export interface MirrorTracker {
+  history: TimeSeriesDataPoint[];
+  lastCompleted: number;
+  lastFailed: number;
+  seenTraceKeys: Set<string>;
+  lastServiceCounts: Record<string, number>;
+  elapsedSec: number;
+  activeAnimTimers: number[];
+}
+
+export function createMirrorTracker(): MirrorTracker {
+  return {
+    history: [],
+    lastCompleted: 0,
+    lastFailed: 0,
+    seenTraceKeys: new Set(),
+    lastServiceCounts: {},
+    elapsedSec: 0,
+    activeAnimTimers: [],
+  };
+}
+
+export function disposeMirrorTracker(tracker: MirrorTracker): void {
+  for (const timer of tracker.activeAnimTimers) {
+    clearTimeout(timer);
+  }
+  tracker.activeAnimTimers = [];
+}
+
+/**
+ * Mirrors live Real Docker sandbox status and per-container logs directly onto
+ * the canvas and Observability stores without running fake DES simulation math.
+ */
+export function syncLiveDockerToCanvas(
+  run: SandboxStatusResponse,
+  serviceLogs: Readonly<Record<string, readonly string[]>>,
+  nodes: readonly SystemNode[],
+  edges: readonly Edge[],
+  tracker: MirrorTracker
+): void {
+  const nameMap = buildServiceNameMap(nodes);
+  const serviceToNode = new Map<string, SystemNode>();
+  for (const node of nodes) {
+    const svc = nameMap.get(node.id);
+    if (svc) serviceToNode.set(svc, node);
+  }
+
+  const isActive =
+    run.state === 'INITIALIZING' ||
+    run.state === 'STARTING' ||
+    run.state === 'HEALTH_CHECK' ||
+    run.state === 'LOAD_TESTING';
+
+  const doneCount = run.completedRequests + run.failedRequests;
+  const inFlight = isActive ? Math.max(0, run.totalRequests - doneCount) : 0;
+  const prevDone = tracker.lastCompleted + tracker.lastFailed;
+  const deltaDone = Math.max(0, doneCount - prevDone);
+
+  const activeNodes: Record<string, number> = {};
+  const processedNodes: Record<string, number> = {};
+  const nodeMetrics: Record<string, NodeMetricsSummary> = {};
+  const newlyActiveServiceNames = new Set<string>();
+
+  for (const svc of run.services) {
+    const node = serviceToNode.get(svc);
+    const lines = serviceLogs[svc] ?? [];
+    const loggedCount = countServiceRequestLines(lines);
+    const prevCount = tracker.lastServiceCounts[svc] ?? 0;
+
+    if (loggedCount > prevCount) {
+      newlyActiveServiceNames.add(svc);
+    }
+    tracker.lastServiceCounts[svc] = loggedCount;
+
+    const effectiveProcessed =
+      svc === run.entryService ? Math.max(loggedCount, doneCount) : loggedCount;
+    const nodeActive = isActive && run.state === 'LOAD_TESTING' ? Math.max(0, loggedCount - prevCount) : 0;
+
+    if (node) {
+      processedNodes[node.id] = effectiveProcessed;
+      activeNodes[node.id] = svc === run.entryService ? Math.min(inFlight, 50) : nodeActive;
+      nodeMetrics[node.id] = {
+        nodeId: node.id,
+        nodeName: String(node.data?.label || svc),
+        nodeType: String(node.data?.type || 'api'),
+        processedRequests: effectiveProcessed,
+        averageLatency: run.avgLatencyMs,
+        cacheHits: 0,
+        cacheMisses: 0,
+        activeRequests: activeNodes[node.id],
+        dequeued: 0,
+        dropped: 0,
+      };
+    }
+  }
+
+  // Update client node count to reflect real requests sent by the load generator.
+  const clientNode = nodes.find((n) => n.data?.type === 'client');
+  if (clientNode) {
+    processedNodes[clientNode.id] = doneCount;
+    activeNodes[clientNode.id] = inFlight;
+    nodeMetrics[clientNode.id] = {
+      nodeId: clientNode.id,
+      nodeName: String(clientNode.data?.label || 'Client'),
+      nodeType: 'client',
+      processedRequests: doneCount,
+      averageLatency: run.avgLatencyMs,
+      cacheHits: 0,
+      cacheMisses: 0,
+      activeRequests: inFlight,
+      dequeued: 0,
+      dropped: 0,
+    };
+  }
+
+  // Parse real HTTP request traces from API container logs.
+  const realRequests: SimRequest[] = [];
+  for (const svc of run.services) {
+    const apiNode = serviceToNode.get(svc);
+    const lines = serviceLogs[svc] ?? [];
+    for (const line of lines) {
+      const match = API_LOG_RE.exec(line);
+      if (!match) continue;
+      const [, isoTs, urlPath, statusStr, latencyStr, downstreamRaw] = match;
+      const statusCode = Number(statusStr);
+      const latency = Number(latencyStr);
+      const traceId = `dkr-${svc}-${isoTs}-${realRequests.length}`;
+      const downstreamServices = (downstreamRaw ?? '')
+        .split(',')
+        .map((entry) => entry.trim().split(':')[0])
+        .filter(Boolean);
+
+      const pathIds: string[] = [];
+      if (clientNode) pathIds.push(clientNode.id);
+      if (apiNode) pathIds.push(apiNode.id);
+      for (const ds of downstreamServices) {
+        const dsNode = serviceToNode.get(ds);
+        if (dsNode && !pathIds.includes(dsNode.id)) pathIds.push(dsNode.id);
+      }
+
+      const tsMs = Date.parse(isoTs) || Date.now();
+      realRequests.push({
+        id: traceId,
+        status: statusCode >= 200 && statusCode < 400 ? RequestState.COMPLETED : RequestState.FAILED,
+        createdAt: tsMs,
+        startedAt: tsMs,
+        completedAt: tsMs + latency,
+        currentNode: null,
+        nextNode: null,
+        path: pathIds,
+        latency,
+        cpuTime: latency,
+        queueTime: 0,
+        networkTime: 0,
+        databaseTime: 0,
+        cacheHit: false,
+        retryCount: 0,
+        logs: [
+          {
+            timestamp: 0,
+            nodeId: apiNode?.id ?? svc,
+            event: `REAL DOCKER ${urlPath} -> HTTP ${statusCode} (${latency}ms)${downstreamRaw ? ` downstream=[${downstreamRaw}]` : ''}`,
+          },
+        ],
+        isUIVisible: true,
+      });
+    }
+  }
+
+  // Trigger brief edge animations for links whose endpoints just handled real traffic.
+  const simStore = useSimulationStore.getState();
+  simStore.setNodeCounters(activeNodes, processedNodes);
+
+  if (isActive && (newlyActiveServiceNames.size > 0 || deltaDone > 0)) {
+    for (const edge of edges) {
+      const srcSvc = nameMap.get(edge.source);
+      const tgtSvc = nameMap.get(edge.target);
+      const srcHit = srcSvc ? newlyActiveServiceNames.has(srcSvc) : deltaDone > 0;
+      const tgtHit = tgtSvc ? newlyActiveServiceNames.has(tgtSvc) : false;
+      if (!srcHit && !tgtHit) continue;
+
+      const animId = `dkr-anim-${edge.id}-${Date.now()}`;
+      simStore.addAnimatingEdge(edge.id, run.runId, animId);
+      const timer = window.setTimeout(() => {
+        useSimulationStore.getState().removeAnimatingEdge(edge.id, animId);
+      }, 450);
+      tracker.activeAnimTimers.push(timer);
+    }
+  }
+
+  if (realRequests.length > 0) {
+    simStore.setRequests(realRequests.slice(-200));
+  }
+
+  // Update global Observability metrics store directly from Real Docker numbers.
+  const successRate = doneCount > 0 ? Math.round((run.completedRequests / doneCount) * 1000) / 10 : 0;
+  tracker.elapsedSec += 1;
+  tracker.history = [
+    ...tracker.history,
+    {
+      time: tracker.elapsedSec,
+      avgLatency: run.avgLatencyMs,
+      p95Latency: run.p95LatencyMs,
+      p99Latency: run.p99LatencyMs,
+      throughput: deltaDone,
+      activeRequests: inFlight,
+      cacheHitRatio: 0,
+    },
+  ].slice(-60);
+
+  const avgThroughput =
+    tracker.elapsedSec > 0 ? Math.round((run.completedRequests / tracker.elapsedSec) * 10) / 10 : 0;
+  const peakThroughput = tracker.history.reduce((max, p) => Math.max(max, p.throughput), 0);
+
+  const aggregate: AggregateMetrics = {
+    totalRequests: run.totalRequests,
+    activeRequests: inFlight,
+    completedRequests: run.completedRequests,
+    failedRequests: run.failedRequests,
+    successRate,
+    averageLatency: run.avgLatencyMs,
+    minLatency: run.minLatencyMs,
+    maxLatency: run.maxLatencyMs,
+    medianLatency: run.avgLatencyMs,
+    p95Latency: run.p95LatencyMs,
+    p99Latency: run.p99LatencyMs,
+    currentThroughput: deltaDone,
+    averageThroughput: avgThroughput,
+    peakThroughput,
+    cacheHits: 0,
+    cacheMisses: 0,
+    cacheHitRatio: 0,
+    retryCount: 0,
+    timeoutCount: 0,
+    circuitBreakerTrips: 0,
+  };
+
+  useMetricsStore.getState().setMetricsData(aggregate, tracker.history, nodeMetrics, []);
+
+  tracker.lastCompleted = run.completedRequests;
+  tracker.lastFailed = run.failedRequests;
+
+  if (!isActive) {
+    simStore.completeSimulation();
+  }
+}

@@ -3,12 +3,12 @@ import { useSimulationStore } from '@/store/simulationStore';
 import { simulatorInstance } from '@/simulation/engine/SimulationEngine';
 
 export function useSimulation() {
-  const { isRunning, isPaused, isCompleted, speed } = useSimulationStore();
+  const { isRunning, isPaused, isCompleted, mode, speed } = useSimulationStore();
   const lastTimeRef = useRef<number>(0);
   const frameRef = useRef<number>(0);
 
   useEffect(() => {
-    if (!isRunning || isPaused || isCompleted) {
+    if (!isRunning || isPaused || isCompleted || mode === 'docker') {
       if (frameRef.current) {
         cancelAnimationFrame(frameRef.current);
         frameRef.current = 0;
@@ -39,5 +39,5 @@ export function useSimulation() {
         frameRef.current = 0;
       }
     };
-  }, [isRunning, isPaused, speed]);
+  }, [isRunning, isPaused, isCompleted, mode, speed]);
 }

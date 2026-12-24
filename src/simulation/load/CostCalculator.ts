@@ -1,6 +1,5 @@
 import { AdjacencyList } from '../engine/GraphBuilder';
 import { useScalingStore } from '@/store/scalingStore';
-import { SystemNodeData } from '@/types/node';
 
 const COMPONENT_COSTS: Record<string, number> = {
   client: 0,
@@ -15,23 +14,20 @@ const COMPONENT_COSTS: Record<string, number> = {
 
 export class CostCalculator {
   public calculateMonthlyCost(graph: AdjacencyList): number {
-    const store = useScalingStore.getState();
-    const replicas = store.nodeReplicas;
-    
+    const replicas = useScalingStore.getState().nodeReplicas;
+
     let totalCost = 0;
-    
+
     Object.values(graph).forEach(({ node }) => {
-      const type = node.data?.type as string;
-      const baseCost = COMPONENT_COSTS[type] || 0;
-      
-      const replicaCount = replicas[node.id] || 1;
-      const instanceSize = (node.data?.instanceSize as string) || 'small';
-      
+      const type = String(node.data?.type ?? '');
+      const baseCost = COMPONENT_COSTS[type] ?? 0;
+      const replicaCount = replicas[node.id] ?? 1;
+      const instanceSize = String(node.data?.instanceSize ?? 'small');
       const sizeMultiplier = instanceSize === 'large' ? 4 : instanceSize === 'medium' ? 2 : 1;
-      
+
       totalCost += baseCost * replicaCount * sizeMultiplier;
     });
-    
+
     return totalCost;
   }
 }

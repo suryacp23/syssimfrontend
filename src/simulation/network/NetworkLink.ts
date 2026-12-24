@@ -1,6 +1,7 @@
-import { SimEvent } from '../types/Event';
 import { SimRequest } from '../request/SimRequest';
+import { RequestState } from '../request/RequestState';
 import { SimulationEngine } from '../engine/SimulationEngine';
+import { failureEngineInstance } from '../failure/FailureEngine';
 
 export class NetworkLink {
   private linkId: string;
@@ -8,15 +9,23 @@ export class NetworkLink {
   private targetNodeId: string;
   private engine: SimulationEngine;
 
-  // These properties would ideally be fetched from the global config or edge data
-  private travelLatencyMs: number = 400; // default from current Simulator
-  private packetLossProbability: number = 0;
+  private travelLatencyMs = 400;
+  private packetLossProbability = 0;
 
-  constructor(linkId: string, sourceNodeId: string, targetNodeId: string, engine: SimulationEngine) {
+  constructor(
+    linkId: string,
+    sourceNodeId: string,
+    targetNodeId: string,
+    engine: SimulationEngine
+  ) {
     this.linkId = linkId;
     this.sourceNodeId = sourceNodeId;
     this.targetNodeId = targetNodeId;
     this.engine = engine;
+  }
+
+  public getSourceNodeId(): string {
+    return this.sourceNodeId;
   }
 
   public getTargetNodeId(): string {
@@ -24,22 +33,27 @@ export class NetworkLink {
   }
 
   public transmit(request: SimRequest): void {
-    // Check for packet loss
-    if (Math.random() < this.packetLossProbability) {
-      this.engine.handleRequestFailure(request, 'Network', `Packet lost in transit on link ${this.linkId}`);
+    if (Math.random() < this.packetLossProbability || failureEngineInstance.checkPacketLoss()) {
+      this.engine.handleRequestFailure(
+        request,
+        `Packet lost in transit on link ${this.linkId}`,
+        this.sourceNodeId
+      );
       return;
     }
 
-    // Schedule arrival event
-    const arrivalTime = this.engine.getVirtualTime() + this.travelLatencyMs;
-    
-    // Add UI Edge Travel Animation
+    request.status = RequestState.NETWORK;
+    request.currentNode = null;
+    request.nextNode = this.targetNodeId;
+    const travelTime = this.travelLatencyMs + failureEngineInstance.getAddedLatency();
+    const arrivalTime = this.engine.getVirtualTime() + travelTime;
+
     this.engine.startEdgeAnimation(this.linkId, request.id, arrivalTime);
 
     this.engine.scheduleEvent({
       id: `evt-arrive-${request.id}-${this.targetNodeId}-${arrivalTime}`,
       time: arrivalTime,
-      type: 'NODE_ARRIVE', // We map this to NODE_RECEIVED in the new architecture, but keeping NODE_ARRIVE for compatibility during transition
+      type: 'NODE_ARRIVE',
       requestId: request.id,
       nodeId: this.targetNodeId,
     });

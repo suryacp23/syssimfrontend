@@ -9,13 +9,11 @@ import {
 } from '@xyflow/react';
 import { useCanvasStore } from '@/store/canvasStore';
 import { useSimulationStore } from '@/store/simulationStore';
-import { Trash2, ArrowRight } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function CustomEdge({
   id,
-  source,
-  target,
   sourceX,
   sourceY,
   targetX,
@@ -28,7 +26,7 @@ export function CustomEdge({
   label,
   data,
 }: EdgeProps) {
-  const { removeEdge, setSelectedEdgeId, activeProjectId, projects } = useCanvasStore();
+  const { removeEdge, setSelectedEdgeId } = useCanvasStore();
   const activeAnims = useSimulationStore(state => state.animatingEdges[id]);
   const speed = useSimulationStore(state => state.speed);
 
@@ -75,10 +73,6 @@ export function CustomEdge({
     event.preventDefault();
     removeEdge(id);
   };
-
-  const nodes = activeProjectId ? projects[activeProjectId]?.nodes || [] : [];
-  const sourceNode = nodes.find((n) => n.id === source);
-  const targetNode = nodes.find((n) => n.id === target);
 
   const displayLabel = label || (data?.label as string);
   const animDuration = `${0.4 / speed}s`;

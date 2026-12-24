@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import { TrafficPattern, TrafficPatternType, DEFAULT_TRAFFIC_PATTERN } from '@/simulation/load/TrafficPattern';
-import { ScalingPolicy, DEFAULT_SCALING_POLICY } from '@/simulation/load/ScalingPolicy';
+import { TrafficPattern, DEFAULT_TRAFFIC_PATTERN } from '@/simulation/load/TrafficPattern';
+import { ScalingPolicy } from '@/simulation/load/ScalingPolicy';
 
 export type LoadBalancerAlgo = 'roundRobin' | 'leastConnections' | 'random' | 'weightedRoundRobin';
 
@@ -34,7 +34,7 @@ interface ScalingState {
   resetScale: () => void;
 }
 
-export const useScalingStore = create<ScalingState>((set, get) => ({
+export const useScalingStore = create<ScalingState>((set) => ({
   virtualUsers: 100,
   requestsPerVu: 10, // Default 1,000 total requests
   trafficPattern: DEFAULT_TRAFFIC_PATTERN,

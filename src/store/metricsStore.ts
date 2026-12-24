@@ -84,6 +84,7 @@ interface MetricsState {
   addAlert: (alert: Omit<MetricAlert, 'id'>) => void;
   clearAlerts: () => void;
   saveRun: (projectName: string) => void;
+  addSnapshotRun: (run: SimulationRun) => void;
   clearPastRuns: () => void;
   resetMetrics: () => void;
 }
@@ -156,7 +157,13 @@ export const useMetricsStore = create<MetricsState>((set, get) => ({
       recommendations: [...recommendations],
     };
     set((state) => ({
-      pastRuns: [...state.pastRuns, run].slice(-5), 
+      pastRuns: [...state.pastRuns, run].slice(-5),
+    }));
+  },
+
+  addSnapshotRun: (run) => {
+    set((state) => ({
+      pastRuns: [...state.pastRuns, run].slice(-5),
     }));
   },
 

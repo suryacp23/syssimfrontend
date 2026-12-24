@@ -35,9 +35,8 @@ export function MetricsDashboard() {
     isRunning, 
     isPaused, 
     isCompleted, 
-    speed, 
-    requests,
-    setSpeed, 
+    speed,
+    setSpeed,
     startSimulation, 
     pauseSimulation, 
     resumeSimulation, 
@@ -416,7 +415,7 @@ export function MetricsDashboard() {
                 <div className="p-8 text-center text-xs text-muted-foreground/60 border border-dashed rounded-xl flex flex-col items-center gap-2 bg-muted/5 select-none">
                   <Columns className="w-8 h-8 text-muted-foreground/45" />
                   <span>No Captured Snapshots Recorded</span>
-                  <p className="max-w-xs text-[10px]">Complete a simulation and click the "Capture Snapshot" button at the top header to save its metrics for side-by-side verification comparison.</p>
+                  <p className="max-w-xs text-[10px]">Complete a simulation and click the &quot;Capture Snapshot&quot; button at the top header to save its metrics for side-by-side verification comparison.</p>
                 </div>
               ) : (
                 <div className="overflow-x-auto border rounded-xl bg-card">

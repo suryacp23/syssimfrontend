@@ -6,6 +6,7 @@ import { useDiagram } from "@/hooks/useDiagram";
 import { useAuthStore } from "@/store/AuthStore";
 import { useEffect } from "react";
 import { Canvas } from "@/components/canvas/Canvas";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ReactFlowProvider } from "@xyflow/react";
 import { useCanvasStore } from "@/store/canvasStore";
 
@@ -54,10 +55,12 @@ export default function EditorPage() {
   }
 
   return (
-    <ReactFlowProvider>
-      <div className="w-full h-full">
-        <Canvas />
-      </div>
-    </ReactFlowProvider>
+    <ErrorBoundary fallbackTitle="Editor failed to render">
+      <ReactFlowProvider>
+        <div className="w-full h-full">
+          <Canvas />
+        </div>
+      </ReactFlowProvider>
+    </ErrorBoundary>
   );
 }

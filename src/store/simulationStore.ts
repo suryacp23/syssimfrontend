@@ -16,29 +16,46 @@ export interface SimMetrics {
   cacheMisses: number;
 }
 
+const initialMetrics: SimMetrics = {
+  totalRequests: 0,
+  completed: 0,
+  failed: 0,
+  avgLatency: 0,
+  minLatency: 0,
+  maxLatency: 0,
+  cacheHits: 0,
+  cacheMisses: 0,
+};
+
+export type SimulationMode = 'des' | 'docker';
+
 interface SimulationState {
   isRunning: boolean;
   isPaused: boolean;
   isCompleted: boolean;
+  mode: SimulationMode;
   requests: SimRequest[];
-  activeNodes: Record<string, number>; // nodeId -> active request counts
-  animatingEdges: Record<string, { id: string; requestId: string }[]>; // edgeId -> active requests
-  processedNodes: Record<string, number>; // nodeId -> total processed requests
+  activeNodes: Record<string, number>;
+  animatingEdges: Record<string, { id: string; requestId: string }[]>;
+  processedNodes: Record<string, number>;
   metrics: SimMetrics;
   speed: number;
   selectedRequestId: string | null;
   validationErrors: string[];
 
   startSimulation: (nodes: SystemNode[], edges: Edge[]) => boolean;
+  startDockerMirror: () => void;
   pauseSimulation: () => void;
   resumeSimulation: () => void;
   resetSimulation: () => void;
   completeSimulation: () => void;
   setSpeed: (speed: number) => void;
   setSelectedRequestId: (id: string | null) => void;
-  
+
   setRequests: (requests: SimRequest[]) => void;
   updateRequest: (requestId: string, updates: Partial<SimRequest>) => void;
+  setNodeCounters: (activeNodes: Record<string, number>, processedNodes: Record<string, number>) => void;
+  patchRequests: (patches: Record<string, Partial<SimRequest>>) => void;
   incrementActiveNode: (nodeId: string) => void;
   decrementActiveNode: (nodeId: string) => void;
   incrementProcessedNode: (nodeId: string) => void;
@@ -47,24 +64,16 @@ interface SimulationState {
   setValidationErrors: (errors: string[]) => void;
 }
 
-export const useSimulationStore = create<SimulationState>((set, get) => ({
+export const useSimulationStore = create<SimulationState>((set) => ({
   isRunning: false,
   isPaused: false,
   isCompleted: false,
+  mode: 'des',
   requests: [],
   activeNodes: {},
   animatingEdges: {},
   processedNodes: {},
-  metrics: {
-    totalRequests: 0,
-    completed: 0,
-    failed: 0,
-    avgLatency: 0,
-    minLatency: 0,
-    maxLatency: 0,
-    cacheHits: 0,
-    cacheMisses: 0,
-  },
+  metrics: initialMetrics,
   speed: 1,
   selectedRequestId: null,
   validationErrors: [],
@@ -81,23 +90,31 @@ export const useSimulationStore = create<SimulationState>((set, get) => ({
       isRunning: true,
       isPaused: false,
       isCompleted: false,
+      mode: 'des',
       requests: [],
       activeNodes: {},
       animatingEdges: {},
       processedNodes: {},
       selectedRequestId: null,
-      metrics: {
-        totalRequests: 0,
-        completed: 0,
-        failed: 0,
-        avgLatency: 0,
-        minLatency: 0,
-        maxLatency: 0,
-        cacheHits: 0,
-        cacheMisses: 0,
-      },
+      metrics: initialMetrics,
     });
     return true;
+  },
+
+  startDockerMirror: () => {
+    set({
+      validationErrors: [],
+      isRunning: true,
+      isPaused: false,
+      isCompleted: false,
+      mode: 'docker',
+      requests: [],
+      activeNodes: {},
+      animatingEdges: {},
+      processedNodes: {},
+      selectedRequestId: null,
+      metrics: initialMetrics,
+    });
   },
 
   pauseSimulation: () => {
@@ -113,12 +130,14 @@ export const useSimulationStore = create<SimulationState>((set, get) => ({
       isRunning: false,
       isPaused: false,
       isCompleted: false,
+      mode: 'des',
       requests: [],
       activeNodes: {},
       animatingEdges: {},
       processedNodes: {},
       selectedRequestId: null,
       validationErrors: [],
+      metrics: initialMetrics,
     });
   },
 
@@ -141,62 +160,79 @@ export const useSimulationStore = create<SimulationState>((set, get) => ({
     set({ requests });
   },
 
+  setNodeCounters: (activeNodes, processedNodes) => {
+    set({ activeNodes, processedNodes });
+  },
+
+  patchRequests: (patches) => {
+    set((state) => {
+      let changed = false;
+      const updated = state.requests.map((req) => {
+        const patch = patches[req.id];
+        if (!patch) return req;
+        changed = true;
+        return { ...req, ...patch };
+      });
+      return changed ? { requests: updated } : state;
+    });
+  },
+
   updateRequest: (requestId, updates) => {
-    const { requests, metrics } = get();
-    const updatedRequests = requests.map((req) => {
-      if (req.id === requestId) {
+    set((state) => {
+      let nextMetrics = state.metrics;
+
+      const updatedRequests = state.requests.map((req) => {
+        if (req.id !== requestId) return req;
         const nextReq = { ...req, ...updates };
-        
-        // If request status transitions to completed or failed, update stats
-        if (req.status !== nextReq.status && (nextReq.status === RequestState.COMPLETED || nextReq.status === RequestState.FAILED)) {
+
+        const transitioned =
+          req.status !== nextReq.status &&
+          (nextReq.status === RequestState.COMPLETED || nextReq.status === RequestState.FAILED);
+
+        if (transitioned) {
           const isCompleted = nextReq.status === RequestState.COMPLETED;
-          const nextCompleted = isCompleted ? metrics.completed + 1 : metrics.completed;
-          const nextFailed = !isCompleted ? metrics.failed + 1 : metrics.failed;
+          const nextCompleted = isCompleted ? state.metrics.completed + 1 : state.metrics.completed;
+          const nextFailed = !isCompleted ? state.metrics.failed + 1 : state.metrics.failed;
           const lat = nextReq.latency || 0;
-          
-          let nextMin = metrics.minLatency;
-          let nextMax = metrics.maxLatency;
-          let nextAvg = metrics.avgLatency;
+
+          let nextMin = state.metrics.minLatency;
+          let nextMax = state.metrics.maxLatency;
+          let nextAvg = state.metrics.avgLatency;
 
           if (isCompleted) {
             nextMin = nextMin === 0 ? lat : Math.min(nextMin, lat);
             nextMax = Math.max(nextMax, lat);
-            const totalCompletedCount = nextCompleted;
             nextAvg = Math.round(
-              ((metrics.avgLatency * (totalCompletedCount - 1)) + lat) / totalCompletedCount
+              (state.metrics.avgLatency * (nextCompleted - 1) + lat) / nextCompleted
             );
           }
 
-          // Compute cache hit ratios
-          let nextHits = metrics.cacheHits;
-          let nextMisses = metrics.cacheMisses;
-          
-          const logStr = nextReq.logs.map((l: any) => l.event).join(', ');
-          if (logStr.includes("Cache Hit")) {
+          let nextHits = state.metrics.cacheHits;
+          let nextMisses = state.metrics.cacheMisses;
+          const logStr = nextReq.logs.map((l) => l.event).join(', ');
+          if (logStr.includes('Cache Hit')) {
             nextHits += 1;
-          } else if (logStr.includes("Cache Miss")) {
+          } else if (logStr.includes('Cache Miss')) {
             nextMisses += 1;
           }
 
-          set({
-            metrics: {
-              ...metrics,
-              completed: nextCompleted,
-              failed: nextFailed,
-              minLatency: nextMin,
-              maxLatency: nextMax,
-              avgLatency: nextAvg,
-              cacheHits: nextHits,
-              cacheMisses: nextMisses,
-            }
-          });
+          nextMetrics = {
+            ...state.metrics,
+            completed: nextCompleted,
+            failed: nextFailed,
+            minLatency: nextMin,
+            maxLatency: nextMax,
+            avgLatency: nextAvg,
+            cacheHits: nextHits,
+            cacheMisses: nextMisses,
+          };
         }
-        return nextReq;
-      }
-      return req;
-    });
 
-    set({ requests: updatedRequests });
+        return nextReq;
+      });
+
+      return { requests: updatedRequests, metrics: nextMetrics };
+    });
   },
 
   incrementActiveNode: (nodeId) => {

@@ -15,8 +15,8 @@ export type MetricEvent =
   | { type: 'RequestTimeout'; requestId: string; timestamp: number }
   | { type: 'RequestRetried'; requestId: string; timestamp: number }
   | { type: 'CircuitOpened'; nodeId: string; nodeName: string; timestamp: number }
-  | { type: 'ScaleOut'; nodeId: string; nodeName: string; timestamp: number }
-  | { type: 'ScaleIn'; nodeId: string; nodeName: string; timestamp: number };
+  | { type: 'ScaleOut'; nodeId: string; nodeName: string; timestamp: number; replicas?: number }
+  | { type: 'ScaleIn'; nodeId: string; nodeName: string; timestamp: number; replicas?: number };
 
 class MetricsAggregatorClass {
   private latencyCalculator = new LatencyCalculator();
@@ -153,15 +153,33 @@ class MetricsAggregatorClass {
         this.circuitBreakerTrips += 1;
         this.triggerAlert('error', `Circuit Breaker OPEN for ${event.nodeName}!`, `circuit-${event.nodeId}-${second}`, second);
         break;
+
+      case 'ScaleOut':
+        this.triggerAlert(
+          'info',
+          `Scaled OUT ${event.nodeName}${event.replicas ? ` to ${event.replicas} replicas` : ''}`,
+          `scale-out-${event.nodeId}-${second}-${event.replicas ?? 0}`,
+          second
+        );
+        break;
+
+      case 'ScaleIn':
+        this.triggerAlert(
+          'info',
+          `Scaled IN ${event.nodeName}${event.replicas ? ` back to ${event.replicas} replica(s)` : ''}`,
+          `scale-in-${event.nodeId}-${second}-${event.replicas ?? 0}`,
+          second
+        );
+        break;
     }
 
     // Sample active requests for this second
     acc.activeSum += this.activeRequests;
     acc.activeSamplesCount += 1;
 
-    // Throttle updating Zustand store to twice per second (500ms) of real time
+    // Throttle updating Zustand store to ~5x per second (200ms) of real time
     const now = Date.now();
-    if (now - this.lastFlushRealTime >= 500) {
+    if (now - this.lastFlushRealTime >= 200) {
       this.flush();
       this.lastFlushRealTime = now;
     }
@@ -280,14 +298,16 @@ class MetricsAggregatorClass {
       });
     }
 
-    // 6. Update Node Metrics list with current active counts
-    const nodeStatsMap = { ...this.nodeTracker.getStatsMap() };
-    
-    // Update state
+    // 6. Clone node metrics entries so Zustand/React consumers re-render on updates
+    const rawNodeStats = this.nodeTracker.getStatsMap();
+    const nodeStatsMap = Object.fromEntries(
+      Object.entries(rawNodeStats).map(([id, stats]) => [id, { ...stats }])
+    );
+
     useMetricsStore.getState().setMetricsData(
       aggregateMetrics,
       historyPoints,
-      nodeStatsMap as any,
+      nodeStatsMap,
       this.alerts
     );
   }

@@ -4,12 +4,14 @@ import React from 'react';
 import { useSimulationStore } from '@/store/simulationStore';
 import { useCanvasStore } from '@/store/canvasStore';
 import { Button } from '@/components/ui/button';
-import { Play, Pause, RotateCcw, AlertTriangle, Activity, Zap } from 'lucide-react';
+import { Play, Pause, RotateCcw, AlertTriangle, Activity, Zap, ServerCog, Container } from 'lucide-react';
 import { simulatorInstance } from '@/simulation/engine/SimulationEngine';
 import { useMetricsStore } from '@/store/metricsStore';
 import { useScalingStore } from '@/store/scalingStore';
 import { FailurePanel } from '../failure/FailurePanel';
 import { LoadPanel } from '../scaling/LoadPanel';
+import { ExportInfraDialog } from './ExportInfraDialog';
+import { RealSandboxDialog } from './RealSandboxDialog';
 import { GraphBuilder } from '@/simulation/engine/GraphBuilder';
 
 export function SimulationControls() {
@@ -28,6 +30,8 @@ export function SimulationControls() {
 
   const [showFailurePanel, setShowFailurePanel] = React.useState(false);
   const [showLoadPanel, setShowLoadPanel] = React.useState(false);
+  const [showExportDialog, setShowExportDialog] = React.useState(false);
+  const [showSandboxDialog, setShowSandboxDialog] = React.useState(false);
   const containerRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -55,7 +59,7 @@ export function SimulationControls() {
 
   const [isGeneratingLoad, setIsGeneratingLoad] = React.useState(false);
   const [loadProgress, setLoadProgress] = React.useState<number | null>(null);
-  const { virtualUsers, requestsPerVu, trafficPattern, clearGenerationLogs, addGenerationLog } = useScalingStore();
+  const { clearGenerationLogs } = useScalingStore();
   
   // No longer using Web Worker due to Turbopack hot-reload issues.
   // We use LoadGenerator.generateAsync which yields to the main thread instead.
@@ -204,6 +208,26 @@ export function SimulationControls() {
               <Zap className="w-3.5 h-3.5 text-rose-500" />
               <span>Chaos</span>
             </Button>
+
+            <Button
+              onClick={() => setShowExportDialog(true)}
+              variant="outline"
+              size="sm"
+              className="gap-1.5 px-3 py-1.5 rounded-lg cursor-pointer border-sky-500/30 text-sky-600 dark:text-sky-400 bg-sky-500/5 hover:bg-sky-500/10 font-bold"
+            >
+              <ServerCog className="w-3.5 h-3.5 text-sky-500" />
+              <span>Export K8s</span>
+            </Button>
+
+            <Button
+              onClick={() => setShowSandboxDialog(true)}
+              variant="outline"
+              size="sm"
+              className="gap-1.5 px-3 py-1.5 rounded-lg cursor-pointer border-cyan-500/30 text-cyan-600 dark:text-cyan-400 bg-cyan-500/5 hover:bg-cyan-500/10 font-bold"
+            >
+              <Container className="w-3.5 h-3.5 text-cyan-500" />
+              <span>Real Docker</span>
+            </Button>
           </>
         ) : (
           <>
@@ -291,6 +315,9 @@ export function SimulationControls() {
           <FailurePanel />
         </div>
       )}
+
+      <ExportInfraDialog open={showExportDialog} onOpenChange={setShowExportDialog} />
+      <RealSandboxDialog open={showSandboxDialog} onOpenChange={setShowSandboxDialog} />
     </div>
   );
 }

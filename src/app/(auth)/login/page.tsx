@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useAuthStore } from "@/store/AuthStore";
 import api from "@/lib/axios";
+import { getApiErrorMessage } from "@/lib/errors";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -40,8 +41,8 @@ export default function LoginPage() {
       const { token, user } = response.data;
       setAuth(token, user);
       router.push("/dashboard");
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Failed to login. Please check your credentials.");
+    } catch (err: unknown) {
+      setError(getApiErrorMessage(err, "Failed to login. Please check your credentials."));
     }
   };
 

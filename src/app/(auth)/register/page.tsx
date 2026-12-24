@@ -4,7 +4,9 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useAuthStore } from "@/store/AuthStore";
+import axios from "axios";
 import api from "@/lib/axios";
+import { getApiErrorMessage } from "@/lib/errors";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -41,11 +43,11 @@ export default function RegisterPage() {
       const { token, user } = response.data;
       setAuth(token, user);
       router.push("/dashboard");
-    } catch (err: any) {
-      if (err.response?.status === 409) {
+    } catch (err: unknown) {
+      if (axios.isAxiosError(err) && err.response?.status === 409) {
         setError("Email is already in use.");
       } else {
-        setError("Failed to register. Please try again.");
+        setError(getApiErrorMessage(err, "Failed to register. Please try again."));
       }
     }
   };
