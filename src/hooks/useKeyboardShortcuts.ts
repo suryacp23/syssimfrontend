@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { useReactFlow } from '@xyflow/react';
+import { toast } from 'sonner';
 import { useCanvasStore } from '@/store/canvasStore';
+import { useSimulationStore } from '@/store/simulationStore';
 import { useClipboard } from './useClipboard';
 
 export function useKeyboardShortcuts() {
@@ -21,6 +23,13 @@ export function useKeyboardShortcuts() {
       }
 
       const isCtrl = event.ctrlKey || event.metaKey;
+
+      const isEdit = isCtrl ? /^[vdzy]$/i.test(event.key) : event.key === 'Delete' || event.key === 'Backspace';
+      if (isEdit && useSimulationStore.getState().isRunning) {
+        event.preventDefault();
+        toast.info('Close the run first, then change the design.', { id: 'run-locks-design' });
+        return;
+      }
 
       // 1. Delete / Backspace: Delete selected elements
       if (event.key === 'Delete' || event.key === 'Backspace') {

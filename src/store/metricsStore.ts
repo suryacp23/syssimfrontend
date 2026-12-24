@@ -85,7 +85,7 @@ interface MetricsState {
   toggleFullDashboard: (open?: boolean) => void;
   addAlert: (alert: Omit<MetricAlert, 'id'>) => void;
   clearAlerts: () => void;
-  saveRun: (projectName: string, cost: number) => void;
+  saveRun: (projectName: string, cost?: number) => void;
   addSnapshotRun: (run: SimulationRun) => void;
   clearPastRuns: () => void;
   resetMetrics: () => void;
@@ -152,7 +152,7 @@ export const useMetricsStore = create<MetricsState>((set, get) => ({
     const { metrics, nodeMetrics, recommendations } = get();
     const run: SimulationRun = {
       id: `run-${Date.now()}`,
-      timestamp: new Date().toLocaleTimeString(),
+      timestamp: new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }),
       projectName,
       metrics: { ...metrics },
       nodeMetrics: { ...nodeMetrics },

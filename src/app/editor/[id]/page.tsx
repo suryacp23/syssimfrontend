@@ -3,6 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useProject } from "@/hooks/useProjects";
 import { useDiagram } from "@/hooks/useDiagram";
+import { useProjectSession } from "@/hooks/useProjectSession";
 import { useAuthStore } from "@/store/AuthStore";
 import { useEffect } from "react";
 import { Canvas } from "@/components/canvas/Canvas";
@@ -41,6 +42,8 @@ export default function EditorPage() {
       setProjectData(projectId, diagramData.nodes || [], diagramData.edges || []);
     }
   }, [diagramData, projectId, setProjectData, loadedProjects]);
+
+  useProjectSession(projectId, Boolean(diagramData));
 
   if (!_hasHydrated || !token) {
     return null;

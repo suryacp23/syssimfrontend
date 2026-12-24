@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { ZoomIn, ZoomOut, Maximize, Trash2, Save, Loader2, Keyboard, Undo2, Redo2 } from 'lucide-react';
 import { FIT_VIEW } from '@/hooks/useCanvasView';
 import { useSaveDiagram } from '@/hooks/useSaveDiagram';
+import { isSameSettings, readSettings } from '@/lib/projectSettings';
+import { useSimulationStore } from '@/store/simulationStore';
 import { toast } from 'sonner';
 import {
   Dialog,
@@ -22,6 +24,8 @@ export function CanvasToolbar() {
   const { zoomIn, zoomOut, fitView, deleteElements } = useReactFlow();
   const { activeProjectId, projects, undo, redo, history, isDirty, setDirty } = useCanvasStore();
   const saveDiagramMutation = useSaveDiagram();
+  // The run works with the design it started with
+  const isRunning = useSimulationStore((s) => s.isRunning);
   
   const [selectedNodes, setSelectedNodes] = useState<Node[]>([]);
   const [selectedEdges, setSelectedEdges] = useState<Edge[]>([]);
@@ -45,12 +49,14 @@ export function CanvasToolbar() {
     const projectData = projects[activeProjectId];
     if (!projectData) return;
 
+    const settings = readSettings();
     saveDiagramMutation.mutate(
-      { projectId: activeProjectId, diagram: projectData },
+      { projectId: activeProjectId, diagram: { ...projectData, settings } },
       {
         onSuccess: () => {
           // Anything changed while this save was on its way still has to be saved.
-          if (useCanvasStore.getState().projects[activeProjectId] === projectData) {
+          const isSame = useCanvasStore.getState().projects[activeProjectId] === projectData;
+          if (isSame && isSameSettings(readSettings(), settings)) {
             setDirty(activeProjectId, false);
           }
           if (!isAutoSave) toast.success("Diagram saved successfully");
@@ -121,10 +127,10 @@ export function CanvasToolbar() {
 
   return (
     <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-card border shadow-lg rounded-xl p-1 flex items-center gap-1">
-      <Button variant="ghost" size="icon" onClick={() => undo()} disabled={!canUndo} title="Undo (Ctrl+Z)">
+      <Button variant="ghost" size="icon" onClick={() => undo()} disabled={!canUndo || isRunning} title="Undo (Ctrl+Z)">
         <Undo2 className="w-4 h-4" />
       </Button>
-      <Button variant="ghost" size="icon" onClick={() => redo()} disabled={!canRedo} title="Redo (Ctrl+Y / Ctrl+Shift+Z)">
+      <Button variant="ghost" size="icon" onClick={() => redo()} disabled={!canRedo || isRunning} title="Redo (Ctrl+Y / Ctrl+Shift+Z)">
         <Redo2 className="w-4 h-4" />
       </Button>
       
@@ -146,7 +152,7 @@ export function CanvasToolbar() {
         variant="ghost" 
         size="icon" 
         className="text-destructive hover:text-destructive hover:bg-destructive/10"
-        disabled={selectedNodes.length === 0 && selectedEdges.length === 0}
+        disabled={isRunning || (selectedNodes.length === 0 && selectedEdges.length === 0)}
         onClick={handleDelete}
         title="Delete Selected (Del/Backspace)"
       >

@@ -36,7 +36,9 @@ export function MetricsDashboard() {
 function Report() {
   const { metrics, history, nodeMetrics, alerts, pastRuns, saveRun, toggleFullDashboard } = useMetricsStore();
   const isCompleted = useSimulationStore((s) => s.isCompleted);
-  const cost = useScalingStore((s) => s.estimatedMonthlyCost);
+  const isDocker = useSimulationStore((s) => s.mode === 'docker');
+  const estimate = useScalingStore((s) => s.estimatedMonthlyCost);
+  const cost = isDocker ? undefined : estimate;
   const { data: project } = useProject(useParams().id as string);
   const name = project?.title ?? 'Simulation';
   const [tab, setTab] = useState<Tab>('Overview');
@@ -127,7 +129,7 @@ function Report() {
             <Figure label="P99 latency" value={ms(metrics.p99Latency)} />
             <Figure label="Most in a second" value={metrics.peakThroughput.toLocaleString()} />
             <Figure label="Cache hits" value={metrics.cacheHits + metrics.cacheMisses > 0 ? `${metrics.cacheHitRatio}%` : '–'} />
-            <Figure label="Cost a month" value={`$${cost.toLocaleString()}`} />
+            <Figure label="Cost a month" value={cost === undefined ? '–' : `$${cost.toLocaleString()}`} />
           </dl>
           <Protection metrics={metrics} />
 
@@ -170,7 +172,13 @@ function Report() {
                   <TimelineChart title="Requests finished per second" unit="/s" data={history} series={[{ key: 'throughput', name: 'Finished', color: '#34d399' }]} />
                 </div>
                 <Section title="Components">
-                  <ComponentTable nodes={nodeMetrics} />
+                  {isDocker ? (
+                    <p className="text-sm text-muted-foreground">
+                      Real Docker measures whole requests, so there are no figures for each component.
+                    </p>
+                  ) : (
+                    <ComponentTable nodes={nodeMetrics} />
+                  )}
                 </Section>
                 {alerts.length > 0 && (
                   <Section title="What happened">

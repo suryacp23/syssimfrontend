@@ -15,6 +15,7 @@ const ms = (value: number) => `${Math.round(value).toLocaleString()} ms`;
 /** The results beside the canvas, during and after a run. */
 export function SimulationDashboard() {
   const { isRunning, isCompleted, isPaused, requests, selectedRequestId, setSelectedRequestId } = useSimulationStore();
+  const isDocker = useSimulationStore((s) => s.mode === 'docker');
   const metrics = useMetricsStore((s) => s.metrics);
   const recommendations = useMetricsStore((s) => s.recommendations);
   const openReport = useMetricsStore((s) => s.toggleFullDashboard);
@@ -61,7 +62,7 @@ export function SimulationDashboard() {
             label="Cache hits"
             value={metrics.cacheHits + metrics.cacheMisses > 0 ? `${metrics.cacheHitRatio}%` : '–'}
           />
-          {isCompleted && <Figure label="Estimated cost" value={`$${cost.toLocaleString()} a month`} />}
+          {isCompleted && !isDocker && <Figure label="Estimated cost" value={`$${cost.toLocaleString()} a month`} />}
         </div>
 
         <Button variant="outline" size="sm" className="mt-4 w-full cursor-pointer" onClick={() => openReport(true)}>

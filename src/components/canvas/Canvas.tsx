@@ -24,6 +24,7 @@ import { SimulationControls } from './SimulationControls';
 import { SystemNodeType, SystemNodeData, CAPTION_HEIGHT, NODE_HEIGHT, NODE_WIDTH } from '@/types/node';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useSimulation } from '@/hooks/useSimulation';
+import { useSimulationStore } from '@/store/simulationStore';
 import { useCanvasView } from '@/hooks/useCanvasView';
 import { ContextMenu } from './ContextMenu';
 
@@ -63,6 +64,9 @@ export function Canvas() {
   const projectData = activeProjectId ? projects[activeProjectId] : undefined;
   const nodes = useMemo(() => projectData?.nodes ?? [], [projectData?.nodes]);
   const edges = useMemo(() => projectData?.edges ?? [], [projectData?.edges]);
+
+  // A run works with the design it started with, so only positions may change meanwhile
+  const isRunning = useSimulationStore((s) => s.isRunning);
 
   // Register Keyboard Shortcuts
   useKeyboardShortcuts();
@@ -143,6 +147,7 @@ export function Canvas() {
   const onNodeContextMenu: NodeMouseHandler = useCallback(
     (event, node) => {
       event.preventDefault();
+      if (useSimulationStore.getState().isRunning) return;
       setContextMenu({
         x: event.clientX,
         y: event.clientY,
@@ -265,6 +270,9 @@ export function Canvas() {
         onReconnectStart={onReconnectStart}
         onReconnectEnd={onReconnectEnd}
         isValidConnection={isValidConnection}
+        nodesConnectable={!isRunning}
+        edgesReconnectable={!isRunning}
+        deleteKeyCode={null} // useKeyboardShortcuts does it
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         connectionLineStyle={{ stroke: '#38bdf8', strokeWidth: 4 }}

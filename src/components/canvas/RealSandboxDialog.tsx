@@ -64,9 +64,16 @@ export function RealSandboxDialog({ open, onOpenChange }: RealSandboxDialogProps
     serviceLogsRef.current = serviceLogs;
   }, [serviceLogs]);
 
+  // After leaving the project nobody can see or stop the containers any more, so stop them here.
+  const isMountedRef = useRef(true);
+  const openRunIdRef = useRef<string | null>(null);
   useEffect(() => {
-    const tracker = mirrorTrackerRef.current;
-    return () => disposeMirrorTracker(tracker);
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      disposeMirrorTracker(mirrorTrackerRef.current);
+      if (openRunIdRef.current) sandboxService.stopRun(openRunIdRef.current).catch(() => undefined);
+    };
   }, []);
 
   const cappedVus = Math.max(1, Math.min(50, virtualUsers));
@@ -191,6 +198,11 @@ export function RealSandboxDialog({ open, onOpenChange }: RealSandboxDialogProps
         packetLossPercent: failureConfig.packetLoss,
         networkDelayMs: failureConfig.networkDelay,
       });
+      if (!isMountedRef.current) {
+        sandboxService.stopRun(started.runId).catch(() => undefined);
+        return;
+      }
+      openRunIdRef.current = started.runId;
       useSimulationStore.getState().startDockerMirror();
       setRun(started);
       syncLiveDockerToCanvas(started, {}, data.nodes, data.edges, mirrorTrackerRef.current);
@@ -208,6 +220,7 @@ export function RealSandboxDialog({ open, onOpenChange }: RealSandboxDialogProps
     try {
       const stopped = await sandboxService.stopRun(run.runId);
       setRun(stopped);
+      openRunIdRef.current = null;
       toast.info('Sandbox containers stopped.');
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, 'Failed to stop sandbox containers.'));
@@ -240,7 +253,7 @@ export function RealSandboxDialog({ open, onOpenChange }: RealSandboxDialogProps
 
     useMetricsStore.getState().addSnapshotRun({
       id: `docker-${run.runId}`,
-      timestamp: new Date().toLocaleTimeString(),
+      timestamp: new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }),
       projectName: `${project?.title ?? 'Sandbox'} (Real Docker)`,
       metrics: {
         totalRequests: run.totalRequests,

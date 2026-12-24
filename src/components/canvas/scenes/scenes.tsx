@@ -16,7 +16,8 @@ export interface SceneProps {
   /** Requests waiting for a free worker. */
   waiting: number;
   /** Cache hits in percent. */
-  hitRate: number;
+  /** Unknown when nothing measured it. */
+  hitRate?: number;
   /** Load balancer: how many servers it has, and which one it picked last. */
   targets: number;
   target: number;
@@ -238,7 +239,7 @@ const buildRedis: BuildLoop = (tl, root) => {
 function RedisScene({ speed, hitRate }: SceneProps) {
   const ref = useRef<SVGSVGElement>(null);
   useLoop(ref, buildRedis, speed);
-  const hits = Math.round((hitRate / 100) * CELLS.length);
+  const hits = Math.round(((hitRate ?? 0) / 100) * CELLS.length);
   return (
     <Scene svgRef={ref}>
       <rect x={8} y={8} width={82} height={48} rx={4} fill={FACE} stroke="#ef4444" strokeWidth={1.5} />
@@ -257,7 +258,7 @@ function RedisScene({ speed, hitRate }: SceneProps) {
   );
 }
 
-function HitGauge({ x, hitRate, color }: { x: number; hitRate: number; color: string }) {
+function HitGauge({ x, hitRate, color }: { x: number; hitRate?: number; color: string }) {
   const length = Math.PI * 16;
   return (
     <g>
@@ -267,11 +268,11 @@ function HitGauge({ x, hitRate, color }: { x: number; hitRate: number; color: st
         stroke={color}
         strokeWidth={5}
         strokeLinecap="butt"
-        strokeDasharray={`${(hitRate / 100) * length} ${length}`}
+        strokeDasharray={`${((hitRate ?? 0) / 100) * length} ${length}`}
         className="transition-[stroke-dasharray] duration-500"
       />
       <text x={x} y={42} textAnchor="middle" fontSize={10} fontWeight={700} fill="currentColor">
-        {hitRate}%
+        {hitRate === undefined ? '–' : `${hitRate}%`}
       </text>
       <text x={x} y={53} textAnchor="middle" fontSize={8} fill="currentColor" opacity={0.6}>
         hits

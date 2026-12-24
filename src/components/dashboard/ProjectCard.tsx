@@ -1,7 +1,7 @@
 import { Project } from "@/services/projectService";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDistanceToNow } from "date-fns";
-import { MoreVertical, Edit, Trash2, Share } from "lucide-react";
+import { MoreVertical, Edit, Trash2 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,10 +41,6 @@ export function ProjectCard({ project, onOpen, onRename, onDelete }: ProjectCard
               <DropdownMenuItem onClick={() => onRename(project)}>
                 <Edit className="mr-2 h-4 w-4" />
                 Rename
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => alert("Share feature coming soon!")}>
-                <Share className="mr-2 h-4 w-4" />
-                Share
               </DropdownMenuItem>
               <DropdownMenuItem 
                 variant="destructive" 

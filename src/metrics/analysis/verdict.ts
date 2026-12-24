@@ -30,13 +30,16 @@ export function getVerdict(
       detail:
         slowest && slowest.averageLatency > 0
           ? `${slowest.nodeName} took the most time, ${count(slowest.averageLatency)} ms a request.`
-          : 'No component was slow.',
+          : `They took ${count(metrics.averageLatency)} ms on average.`,
     };
   }
 
   const share = metrics.failedRequests / finished;
   const fullest = most((n) => n.dropped);
-  let detail = 'A component was down, or requests got lost on the network.';
+  let detail =
+    list.length > 0
+      ? 'A component was down, or requests got lost on the network.'
+      : 'The Real Docker window counts the answers by status code.';
   if (fullest && fullest.dropped > 0) {
     detail = `${fullest.nodeName} was full and turned away ${count(fullest.dropped)}. That is the bottleneck.`;
   } else if (metrics.timeoutCount > 0) {

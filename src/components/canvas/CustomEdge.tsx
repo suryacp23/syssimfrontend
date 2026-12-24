@@ -81,7 +81,7 @@ export function CustomEdge(props: EdgeProps) {
       <path d={path} fill="none" strokeOpacity={0} strokeWidth={22} className="react-flow__edge-interaction cursor-pointer" />
 
       <EdgeLabelRenderer>
-        {selected ? (
+        {selected && !isRunning ? (
           <button
             type="button"
             title="Remove this cable"

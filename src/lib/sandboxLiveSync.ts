@@ -3,7 +3,7 @@ import { SystemNode } from '@/store/canvasStore';
 import { buildServiceNameMap } from '@/lib/export/types';
 import { SandboxStatusResponse } from '@/services/sandboxService';
 import { useSimulationStore } from '@/store/simulationStore';
-import { useMetricsStore, AggregateMetrics, NodeMetricsSummary, TimeSeriesDataPoint } from '@/store/metricsStore';
+import { useMetricsStore, AggregateMetrics, TimeSeriesDataPoint } from '@/store/metricsStore';
 import { SimRequest } from '@/simulation/request/SimRequest';
 import { RequestState } from '@/simulation/request/RequestState';
 
@@ -80,7 +80,6 @@ export function syncLiveDockerToCanvas(
 
   const activeNodes: Record<string, number> = {};
   const processedNodes: Record<string, number> = {};
-  const nodeMetrics: Record<string, NodeMetricsSummary> = {};
   const newlyActiveServiceNames = new Set<string>();
 
   for (const svc of run.services) {
@@ -94,25 +93,12 @@ export function syncLiveDockerToCanvas(
     }
     tracker.lastServiceCounts[svc] = loggedCount;
 
-    const effectiveProcessed =
-      svc === run.entryService ? Math.max(loggedCount, doneCount) : loggedCount;
     const nodeActive = isActive && run.state === 'LOAD_TESTING' ? Math.max(0, loggedCount - prevCount) : 0;
 
     if (node) {
-      processedNodes[node.id] = effectiveProcessed;
+      // The logs hold the last lines only, so just the entry point has a true total.
+      if (svc === run.entryService) processedNodes[node.id] = doneCount;
       activeNodes[node.id] = svc === run.entryService ? Math.min(inFlight, 50) : nodeActive;
-      nodeMetrics[node.id] = {
-        nodeId: node.id,
-        nodeName: String(node.data?.label || svc),
-        nodeType: String(node.data?.type || 'api'),
-        processedRequests: effectiveProcessed,
-        averageLatency: run.avgLatencyMs,
-        cacheHits: 0,
-        cacheMisses: 0,
-        activeRequests: activeNodes[node.id],
-        dequeued: 0,
-        dropped: 0,
-      };
     }
   }
 
@@ -121,18 +107,6 @@ export function syncLiveDockerToCanvas(
   if (clientNode) {
     processedNodes[clientNode.id] = doneCount;
     activeNodes[clientNode.id] = inFlight;
-    nodeMetrics[clientNode.id] = {
-      nodeId: clientNode.id,
-      nodeName: String(clientNode.data?.label || 'Client'),
-      nodeType: 'client',
-      processedRequests: doneCount,
-      averageLatency: run.avgLatencyMs,
-      cacheHits: 0,
-      cacheMisses: 0,
-      activeRequests: inFlight,
-      dequeued: 0,
-      dropped: 0,
-    };
   }
 
   // Parse real HTTP request traces and real Redis HIT/MISS counts from API container logs.
@@ -152,7 +126,9 @@ export function syncLiveDockerToCanvas(
       const isMiss = Boolean(downstreamRaw?.includes('REDIS_MISS_SET'));
       if (isHit) totalCacheHits += 1;
       if (isMiss) totalCacheMisses += 1;
-      const traceId = `dkr-${svc}-${isoTs}-${realRequests.length}`;
+      const name = `${svc} ${isoTs.slice(11, 23)}`;
+      const sameName = realRequests.filter((r) => r.id === name || r.id.startsWith(`${name} (`)).length;
+      const traceId = sameName > 0 ? `${name} (${sameName + 1})` : name;
       const downstreamServices = (downstreamRaw ?? '')
         .split(',')
         .map((entry) =>
@@ -163,6 +139,11 @@ export function syncLiveDockerToCanvas(
         )
         .filter(Boolean);
 
+      const called = downstreamServices.map((ds) => {
+        const target = serviceToNode.get(ds);
+        const cache = target?.data?.type === 'redis' && (isHit ? ' (hit)' : isMiss ? ' (miss)' : '');
+        return `${target?.data?.label ?? ds}${cache || ''}`;
+      });
       const pathIds: string[] = [];
       if (clientNode) pathIds.push(clientNode.id);
       if (apiNode) pathIds.push(apiNode.id);
@@ -171,7 +152,8 @@ export function syncLiveDockerToCanvas(
         if (dsNode && !pathIds.includes(dsNode.id)) pathIds.push(dsNode.id);
       }
 
-      const tsMs = Date.parse(isoTs) || Date.now();
+      // The container writes its log line when it has answered.
+      const tsMs = (Date.parse(isoTs) || Date.now()) - latency;
       realRequests.push({
         id: traceId,
         status: statusCode >= 200 && statusCode < 400 ? RequestState.COMPLETED : RequestState.FAILED,
@@ -189,10 +171,11 @@ export function syncLiveDockerToCanvas(
         cacheHit: isHit,
         retryCount: 0,
         logs: [
+          { timestamp: tsMs, nodeId: apiNode?.id ?? svc, event: `Received ${urlPath}.` },
           {
-            timestamp: 0,
+            timestamp: tsMs + latency,
             nodeId: apiNode?.id ?? svc,
-            event: `REAL DOCKER ${urlPath} -> HTTP ${statusCode} (${latency}ms)${downstreamRaw ? ` downstream=[${downstreamRaw}]` : ''}`,
+            event: `Answered HTTP ${statusCode}${called.length > 0 ? ` after calling ${called.join(', ')}` : ''}.`,
           },
         ],
         isUIVisible: true,
@@ -221,6 +204,13 @@ export function syncLiveDockerToCanvas(
     }
   }
 
+  if (totalCacheHits + totalCacheMisses > 0) {
+    const hitRate = Math.round((totalCacheHits / (totalCacheHits + totalCacheMisses)) * 100);
+    const caches = nodes.filter((n) => n.data?.type === 'redis');
+    simStore.setNodeLive(
+      Object.fromEntries(caches.map((n) => [n.id, { rate: 0, utilization: 0, workers: 0, waiting: 0, hitRate }]))
+    );
+  }
   if (realRequests.length > 0) {
     simStore.setRequests(realRequests.slice(-200));
   }
@@ -270,7 +260,7 @@ export function syncLiveDockerToCanvas(
     circuitBreakerTrips: 0,
   };
 
-  useMetricsStore.getState().setMetricsData(aggregate, tracker.history, nodeMetrics, []);
+  useMetricsStore.getState().setMetricsData(aggregate, tracker.history, {}, []);
 
   tracker.lastCompleted = run.completedRequests;
   tracker.lastFailed = run.failedRequests;

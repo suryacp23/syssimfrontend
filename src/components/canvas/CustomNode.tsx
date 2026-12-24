@@ -46,7 +46,8 @@ export function CustomNode({ id, data, selected }: { id: string; data: SystemNod
     }))
   );
   const activeCount = useSimulationStore((s) => s.activeNodes[id] || 0);
-  const processedCount = useSimulationStore((s) => s.processedNodes[id] || 0);
+  const processed = useSimulationStore((s) => s.processedNodes[id]);
+  const processedCount = processed || 0;
   const live = useSimulationStore(useShallow((s) => s.nodeLive[id] ?? IDLE));
   const health = useFailureStore((s) => s.healthStatus[id] ?? 'healthy');
   const isSwitchedOff = useFailureStore((s) => Boolean(s.downNodes[id]));
@@ -87,7 +88,7 @@ export function CustomNode({ id, data, selected }: { id: string; data: SystemNod
   const scene = {
     utilization: isPreview ? 0.5 : isDown ? 0 : load,
     waiting: isDown ? 0 : live.waiting,
-    hitRate: live.hitRate ?? numberSetting(data.cacheHitRate, DEFAULT_CACHE_HIT_RATE),
+    hitRate: live.hitRate ?? (isDocker ? undefined : numberSetting(data.cacheHitRate, DEFAULT_CACHE_HIT_RATE)),
     targets: targetIds.length,
     target: live.lastTargetId ? targetIds.indexOf(live.lastTargetId) : 0,
   };
@@ -99,7 +100,9 @@ export function CustomNode({ id, data, selected }: { id: string; data: SystemNod
     : isRunning && !isDocker
       ? describe(data.type, live, processedCount, isCompleted, targetName)
       : isRunning
-        ? `${activeCount} active, ${processedCount} done`
+        ? processed === undefined
+          ? 'Real container'
+          : `${activeCount} active, ${processedCount} done`
         : PURPOSE[data.type];
 
   const side = { top: machineHeight / 2 };

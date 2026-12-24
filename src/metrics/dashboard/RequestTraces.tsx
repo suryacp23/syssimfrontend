@@ -19,6 +19,7 @@ const ms = (n: number) => `${Math.round(n).toLocaleString()} ms`;
 /** Follows single requests from step to step. */
 export function RequestTraces() {
   const { requests, selectedRequestId, setSelectedRequestId } = useSimulationStore();
+  const isDocker = useSimulationStore((s) => s.mode === 'docker');
   const [filter, setFilter] = useState<Filter>('all');
   const nodes = useCanvasStore((s) => (s.activeProjectId ? s.projects[s.activeProjectId]?.nodes : undefined)) ?? [];
   const nameOf = (id: string) => nodes.find((n) => n.id === id)?.data.label ?? id;
@@ -29,7 +30,7 @@ export function RequestTraces() {
   return (
     <div className="grid gap-8 md:grid-cols-[260px_1fr]">
       <div>
-        <p className="mb-3 text-xs text-muted-foreground">{requests.length} requests, spread over the run, are recorded step by step.</p>
+        <p className="mb-3 text-xs text-muted-foreground">{isDocker ? `The last ${requests.length} requests in the container logs.` : `${requests.length} requests, spread over the run, are recorded step by step.`}</p>
         <div className="mb-2 flex gap-1" role="group" aria-label="Show requests">
           {FILTERS.map((f) => (
             <button
