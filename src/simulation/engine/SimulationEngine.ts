@@ -31,6 +31,7 @@ import { WorkerNode, type NodeSettings } from '../nodes/WorkerNode';
 import { RequestFactory } from '../request/RequestFactory';
 import { RequestGenerator } from '../request/RequestGenerator';
 import { RequestLogger } from '../request/RequestLogger';
+import { UserTracker, type Crowd } from '../request/UserTracker';
 import { RequestState } from '../request/RequestState';
 import type { SimRequest } from '../request/SimRequest';
 import type { SimEvent } from '../types/Event';
@@ -64,6 +65,7 @@ export class SimulationEngine {
   private inTransit = new Map<string, string>();
   /** The calls components still have to make for a request, the innermost component last. */
   private pendingCalls = new Map<string, { callerId: string; links: NetworkLink[] }[]>();
+  private readonly users = new UserTracker();
   private activeCounts: Record<string, number> = {};
   private transitCounts: Record<string, number> = {};
   private processedCounts: Record<string, number> = {};
@@ -90,6 +92,7 @@ export class SimulationEngine {
     this.atNode.clear();
     this.inTransit.clear();
     this.pendingCalls.clear();
+    this.users.reset();
     this.activeCounts = {};
     this.transitCounts = {};
     this.processedCounts = {};
@@ -225,6 +228,7 @@ export class SimulationEngine {
 
     switch (event.type) {
       case 'REQUEST_CREATED':
+        this.users.requestStarted(request);
         MetricsAggregator.addEvent({
           type: 'RequestStarted',
           requestId: request.id,
@@ -411,6 +415,7 @@ export class SimulationEngine {
     request.latency = Math.round(now - request.createdAt);
     this.log(request, nodeId, message);
     this.openRequests -= 1;
+    this.users.requestEnded(request);
 
     MetricsAggregator.addEvent(
       status === RequestState.COMPLETED
@@ -463,6 +468,16 @@ export class SimulationEngine {
   /** The node this request visited just before the one it is leaving now. */
   public getCaller(request: SimRequest): BaseNode | undefined {
     return this.registry.get(request.path[request.path.length - 2] ?? '');
+  }
+
+  /** Where the requests of up to `maxUsers` users are right now, and how many are at each kind of component. */
+  public describeCrowd(users: number, maxUsers: number): Crowd {
+    return this.users.describe(users, maxUsers, this.clock.now(), (request) => {
+      const target = this.inTransit.get(request.id);
+      const nodeId = target ?? this.atNode.get(request.id);
+      // In neither place: it failed, and waits at the client to be sent again.
+      return { type: nodeId ? this.getNodeType(nodeId) : 'client', isTravelling: target !== undefined || !nodeId };
+    });
   }
 
   // --- What nodes may ask -------------------------------------------------------------------

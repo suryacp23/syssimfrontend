@@ -105,6 +105,39 @@ describe('a healthy run', () => {
   });
 });
 
+describe('the crowd of users', () => {
+  it('follows each user, and counts every open request once', () => {
+    load(20, 5);
+    const engine = start(chain, chainEdges);
+    const seen = new Set<string>();
+    while (!engine.tick(5, 1).completed) {
+      const { dots, open, byType } = engine.describeCrowd(20, 400);
+      expect(dots).toHaveLength(20);
+      expect(Object.values(byType).reduce((a, b) => a + b, 0)).toBe(open);
+      expect(dots.filter((d) => d.type).length).toBe(open);
+      dots.forEach((d) => d.type && seen.add(`${d.type}${d.isTravelling ? ' ahead' : ''}`));
+    }
+    expect([...seen].sort()).toEqual(['api', 'api ahead', 'database', 'database ahead']);
+    const { open, most } = engine.describeCrowd(20, 400);
+    expect(open).toBe(0);
+    expect(most).toBeGreaterThan(0);
+  });
+
+  it('shows failed users for a moment, and picks users evenly from a large crowd', () => {
+    load(1000, 2);
+    config({ databaseDown: true });
+    const engine = start(chain, chainEdges);
+    let failed = 0;
+    for (let i = 0; i < 20; i++) {
+      engine.tick(50, 1);
+      const { dots } = engine.describeCrowd(1000, 100);
+      expect(dots).toHaveLength(100);
+      failed = Math.max(failed, dots.filter((d) => d.hasFailed).length);
+    }
+    expect(failed).toBeGreaterThan(0);
+  });
+});
+
 describe('load and capacity', () => {
   it('sends more per second when there are more virtual users', () => {
     load(10, 5);

@@ -21,6 +21,7 @@ import { CustomNode } from './CustomNode';
 import { CustomEdge } from './CustomEdge';
 import { CanvasToolbar } from './CanvasToolbar';
 import { SimulationControls } from './SimulationControls';
+import { UserCrowd } from './UserCrowd';
 import { SystemNodeType, SystemNodeData, CAPTION_HEIGHT, NODE_HEIGHT, NODE_WIDTH } from '@/types/node';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useSimulation } from '@/hooks/useSimulation';
@@ -249,9 +250,10 @@ export function Canvas() {
   );
 
   return (
-    <div className="w-full h-full relative animate-fade-in" ref={reactFlowWrapper}>
+    <div className="@container w-full h-full relative animate-fade-in" ref={reactFlowWrapper}>
       <CanvasToolbar />
       <SimulationControls />
+      <UserCrowd />
       
       <ReactFlow
         nodes={nodes}

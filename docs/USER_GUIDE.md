@@ -154,6 +154,11 @@ The lamp next to a name shows how full the component is: green, amber from 60%, 
 read what it is doing, such as *98/s, 31% hits* or *Full, 42 waiting*. Orange dots beside a machine are requests
 waiting in line. A grey machine is down.
 
+The square in the top right corner is your **users**. Each dot is one user, and its colour tells you which kind of
+component their request is at: the same colours as the cables. A pale dot is still on its way there, a grey one is
+waiting to send the next request, and a cross means that a request has just failed. Click the title to fold it away. The number beside it is how many requests are
+open at the same moment. When a component is the bottleneck, the whole square slowly takes its colour.
+
 ![A simulation running](images/running.png)
 
 After the run, click **Full report**. It starts with the result in one sentence, and names the component that
