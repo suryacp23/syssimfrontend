@@ -28,10 +28,15 @@ This takes about two minutes.
    Then do the same from the API Server to the Database.
 5. Click **Run Simulation**.
 
-Blue dots are requests on their way. When you see **Report Ready**, all 1,000 requests have finished.
+Each component shows itself at work: lights are busy workers, a needle points at the server the load
+balancer picks, memory cells flash green for a cache hit. Blue dots are requests on their way. When you see **Report Ready**, all 1,000 requests have finished.
 Click **Show Report Dashboard** for the details.
 
 ![The editor](images/editor.png)
+
+Hover over a component while nothing is running, and it shows you what it does.
+
+Drawings made with an older version have small boxes. Click **Show details** at the top to enlarge them.
 
 Your drawing is saved about two seconds after each change. The label next to the project name shows
 **Saved** or **Unsaved Changes**.
@@ -114,7 +119,11 @@ what to watch (CPU or queue depth), the level that starts a new copy, and the mo
 
 ## Breaking things on purpose
 
-Click **Chaos**. You can change these before or **during** a run.
+**The quickest way:** hover over any component and click its power button. It goes down as if it had
+crashed. Click again to bring it back. Try it on one of two servers behind a load balancer during a run,
+and watch the traffic move to the other one.
+
+For everything else, click **Chaos**. You can change these before or **during** a run.
 
 **Failures**
 
@@ -138,8 +147,8 @@ Click **Chaos**. You can change these before or **during** a run.
 
 ## Reading the results
 
-During a run, the border colour of a component shows how busy it is, from green to red. A grey component
-is down. **ACT** is how many requests it has right now, and **TOT** how many it has finished.
+During a run, the border of a component shows how full it is: green, amber from 60%, red from 90%. Below its
+name you read what it is doing, such as *98/s, 31% hits* or *Full, 42 waiting*. A grey picture means it is down.
 
 ![A simulation running](images/running.png)
 

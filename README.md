@@ -14,6 +14,9 @@ simulation runs entirely in the browser.
 
 - **Drag-and-drop editor** for clients, API servers, load balancers, databases, Redis, queues, Kafka and
   CDNs, with auto-save, undo and copy/paste.
+- **Components that show what they do**: racks with a light per worker, a balancer that points at the server
+  it picks, a cache that flashes on every hit, all driven by the running simulation. Any of them can be
+  switched off with one click.
 - **Simulation** of up to 5,000 users, with limited capacity, waiting lines and dropped requests.
 - **Load balancing**: round robin, weighted round robin, least connections and random, with health checks.
 - **Auto-scaling** on CPU or queue depth.
@@ -104,9 +107,10 @@ src/
 
 **To add a component:** add its type to `types/node.ts`, its default time and capacity to
 `simulation/load/`, a class in `simulation/nodes/` that extends `WorkerNode`, a case in
-`SimulationEngine.createSimNode`, and an icon in `CanvasSidebar` and `CustomNode`.
+`SimulationEngine.createSimNode`, a picture in `components/canvas/scenes/`, and an icon in `CanvasSidebar`.
 
-Built with Next.js 16, React 19, TypeScript, React Flow, Zustand, Tailwind CSS, Recharts and Vitest.
+Built with Next.js 16, React 19, TypeScript, React Flow, GSAP, Zustand, Tailwind CSS, Recharts
+and Vitest.
 
 ## Known limits
 

@@ -230,12 +230,25 @@ changes and passes them on a few times a second. Other limits that keep the page
   are then forgotten, which keeps memory in check.
 - **20 dots per line.** More would only slow the browser down.
 
+### The pictures on the components
+
+Each component is a small SVG machine, animated with GSAP. React draws the **state** (how many workers are
+busy, which server was picked). GSAP moves the **parts**, and React does not run for that.
+
+- The engine sends a summary per component 10 times a second: requests per second, share of capacity in use,
+  waiting requests, hit rate and last target.
+- That sets the **speed** of the machine, which eases in and out. An idle machine stands still and costs nothing.
+- Someone who has asked their system for less motion sees the state without the movement.
+
+This is SVG and not three.js on purpose. A browser allows only about 16 WebGL views on one page, and the
+simulation needs the time that drawing in 3D would take.
+
 | Store | What it holds |
 |---|---|
 | `canvasStore` | Diagrams, selection, undo history, unsaved changes |
 | `simulationStore` | State of the run, listed requests, counters, moving dots |
 | `scalingStore` | Traffic, load balancing, scaling rules, replicas, cost |
-| `failureStore` | Chaos settings and the health of each component |
+| `failureStore` | Chaos settings, components switched off by hand, and the health of each one |
 | `metricsStore` | Results, history, alerts, snapshots |
 | `AuthStore` | Token and user. The only one kept in `localStorage`. |
 
