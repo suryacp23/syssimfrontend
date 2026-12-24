@@ -38,7 +38,11 @@ Hover over a component while nothing is running, and it shows you what it does. 
 makes way for the canvas and comes back when you reset.
 
 Your drawing is saved about two seconds after each change. The label next to the project name shows
-**Saved** or **Unsaved Changes**.
+**Saved** or **Unsaved Changes**. Load, scaling and chaos settings and the runs you kept to compare are saved
+with the project too.
+
+The design is locked during a run: you can move components, but not add, connect or delete them. Close the run
+to change it. Leaving the project ends the run, and stops its Docker containers.
 
 ---
 
@@ -299,7 +303,9 @@ The API servers in these files are placeholders. Replace them with your own appl
 The simulator is a teaching tool, and it leaves things out:
 
 - Latency counts the way **to** the last component, not the way back.
-- An API Server connected to several services calls one of them, in this order: Redis, Database, Queue, Kafka.
+- A component connected to several others calls all of them, one after another, Redis first. After a cache
+  hit it skips the database. A Load Balancer, a CDN and a Queue pick one instead. Real Docker calls them all
+  too, but reads the database even after a cache hit.
 - If Redis is down, requests that need it fail. They do not fall back to the database.
 - Cache hits are decided by chance, using the hit rate you set. There are no real keys or expiry times.
 

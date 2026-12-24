@@ -359,7 +359,6 @@ Known gaps:
 - The token is in `localStorage`, where a script injected into the page could read it. An HttpOnly cookie is safer.
 - A token cannot be withdrawn before it expires.
 - Nothing limits the number of login attempts.
-- Migration `V4` creates a test account in every installation. It has to be removed before going public.
 
 ---
 
