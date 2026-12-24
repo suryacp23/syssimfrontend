@@ -1,9 +1,16 @@
 export type SystemNodeType = 'client' | 'api' | 'database' | 'redis' | 'queue' | 'loadBalancer' | 'kafka' | 'cdn';
 
-/** Size of a new component. Below the compact height there is only room for a small picture. */
-export const NODE_WIDTH = 200;
-export const NODE_HEIGHT = 130;
-export const COMPACT_NODE_HEIGHT = 96;
+/** The caption below the drawing of a component: its name and its reading. */
+export const CAPTION_HEIGHT = 40;
+
+/** Sizes of a component on the canvas, caption included. */
+export const NODE_SIZES = {
+  small: { width: 150, height: 110 },
+  medium: { width: 190, height: 130 },
+  large: { width: 260, height: 162 },
+} as const;
+export const NODE_WIDTH = NODE_SIZES.medium.width;
+export const NODE_HEIGHT = NODE_SIZES.medium.height;
 
 export type InstanceSize = 'small' | 'medium' | 'large';
 

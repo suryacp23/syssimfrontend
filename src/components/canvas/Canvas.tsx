@@ -21,9 +21,10 @@ import { CustomNode } from './CustomNode';
 import { CustomEdge } from './CustomEdge';
 import { CanvasToolbar } from './CanvasToolbar';
 import { SimulationControls } from './SimulationControls';
-import { SystemNodeType, SystemNodeData, NODE_HEIGHT, NODE_WIDTH } from '@/types/node';
+import { SystemNodeType, SystemNodeData, CAPTION_HEIGHT, NODE_HEIGHT, NODE_WIDTH } from '@/types/node';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useSimulation } from '@/hooks/useSimulation';
+import { useCanvasView } from '@/hooks/useCanvasView';
 import { ContextMenu } from './ContextMenu';
 
 const nodeTypes = {
@@ -40,6 +41,7 @@ export function Canvas() {
   
   // Tick simulator clock loop
   useSimulation();
+  useCanvasView(reactFlowWrapper);
   
   const {
     activeProjectId,
@@ -99,7 +101,8 @@ export function Canvas() {
       const newNode = {
         id: uuidv4(),
         type: 'custom',
-        position,
+        // The pointer holds the component by its middle
+        position: { x: position.x - NODE_WIDTH / 2, y: position.y - (NODE_HEIGHT - CAPTION_HEIGHT) / 2 },
         data: { label, type, width: NODE_WIDTH, height: NODE_HEIGHT } as SystemNodeData,
       };
 
@@ -264,25 +267,27 @@ export function Canvas() {
         isValidConnection={isValidConnection}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        fitView
-        fitViewOptions={{ padding: 0.3, maxZoom: 1.2 }}
+        connectionLineStyle={{ stroke: '#38bdf8', strokeWidth: 4 }}
         proOptions={{ hideAttribution: true }}
       >
-        <Background color="#ccc" gap={16} />
-        <MiniMap 
-          zoomable 
-          pannable 
-          className="!bottom-4 !right-4 !border-zinc-800 !rounded-xl overflow-hidden shadow-md"
-          style={{ width: 140, height: 96, backgroundColor: '#09090b' }} // zinc-950
-          maskColor="#27272a80" // zinc-800 with opacity for the mask
-          nodeColor="#52525b" // zinc-500 for nodes in the minimap
-        />
+        <Background color="var(--bench-dot)" gap={22} size={1.5} />
+        {/* Only needed once the diagram no longer fits on the screen */}
+        {nodes.length > 12 && (
+          <MiniMap 
+            zoomable 
+            pannable 
+            className="!bottom-4 !right-4 !border-zinc-800 !rounded-xl overflow-hidden shadow-md"
+            style={{ width: 140, height: 96, backgroundColor: '#09090b' }} // zinc-950
+            maskColor="#27272a80" // zinc-800 with opacity for the mask
+            nodeColor="#52525b" // zinc-500 for nodes in the minimap
+          />
+        )}
         <Controls className="!bottom-4 !left-4 [&_button]:!bg-zinc-950 [&_button]:!text-zinc-100 [&_button]:!border-zinc-800 [&_button]:hover:!bg-zinc-900 shadow-md rounded-md overflow-hidden" />
         
         {nodes.length === 0 && (
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-muted-foreground/50 pointer-events-none select-none flex flex-col items-center">
-            <div className="text-4xl mb-4 animate-bounce">✨</div>
-            <p className="text-lg font-medium">Drop components here</p>
+            <p className="text-base font-medium text-foreground/80">Start with a Client, an API Server and a Database</p>
+            <p className="mt-1 text-sm">Drag them here from the left, then pull a cable from one to the next.</p>
           </div>
         )}
       </ReactFlow>

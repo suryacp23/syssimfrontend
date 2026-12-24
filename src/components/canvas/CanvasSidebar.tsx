@@ -1,51 +1,63 @@
 "use client";
 
-import React from 'react';
-import { MonitorSmartphone, Server, Database, Container, Box, Network, Globe, Layers } from 'lucide-react';
-import { SystemNodeType } from '@/types/node';
+import React, { useState } from 'react';
+import { useSimulationStore } from '@/store/simulationStore';
+import type { SystemNodeType } from '@/types/node';
+import { PURPOSE, SCENES } from './scenes/scenes';
 
-interface SidebarItemProps {
-  type: SystemNodeType;
-  label: string;
-  icon: React.ReactNode;
-}
-
-const SIDEBAR_ITEMS: SidebarItemProps[] = [
-  { type: 'client', label: 'Client', icon: <MonitorSmartphone className="w-5 h-5 text-blue-500" /> },
-  { type: 'api', label: 'API Server', icon: <Server className="w-5 h-5 text-green-500" /> },
-  { type: 'loadBalancer', label: 'Load Balancer', icon: <Network className="w-5 h-5 text-purple-500" /> },
-  { type: 'database', label: 'Database', icon: <Database className="w-5 h-5 text-indigo-500" /> },
-  { type: 'redis', label: 'Redis', icon: <Container className="w-5 h-5 text-red-500" /> },
-  { type: 'queue', label: 'Queue', icon: <Box className="w-5 h-5 text-orange-500" /> },
-  { type: 'kafka', label: 'Kafka', icon: <Layers className="w-5 h-5 text-amber-600" /> },
-  { type: 'cdn', label: 'CDN', icon: <Globe className="w-5 h-5 text-cyan-500" /> },
+const PARTS: { type: SystemNodeType; label: string }[] = [
+  { type: 'client', label: 'Client' },
+  { type: 'loadBalancer', label: 'Load Balancer' },
+  { type: 'api', label: 'API Server' },
+  { type: 'database', label: 'Database' },
+  { type: 'redis', label: 'Redis' },
+  { type: 'cdn', label: 'CDN' },
+  { type: 'queue', label: 'Queue' },
+  { type: 'kafka', label: 'Kafka' },
 ];
 
 export function CanvasSidebar() {
-  const onDragStart = (event: React.DragEvent<HTMLDivElement>, nodeType: string, label: string) => {
-    event.dataTransfer.setData('application/reactflow', nodeType);
+  // A running design cannot be changed, so give the space to the canvas
+  const isRunning = useSimulationStore((s) => s.isRunning);
+  if (isRunning) return null;
+
+  return (
+    <aside className="flex w-60 shrink-0 flex-col overflow-y-auto border-r bg-card p-3">
+      <h2 className="px-1 text-sm font-semibold">Components</h2>
+      <p className="mb-3 px-1 text-xs text-muted-foreground">Drag one onto the canvas</p>
+      <div className="grid grid-cols-2 gap-2">
+        {PARTS.map((part) => (
+          <Part key={part.type} {...part} />
+        ))}
+      </div>
+    </aside>
+  );
+}
+
+/** A small copy of the machine, which starts working when the pointer is on it. */
+function Part({ type, label }: { type: SystemNodeType; label: string }) {
+  const [isHovered, setIsHovered] = useState(false);
+  const Scene = SCENES[type];
+
+  const onDragStart = (event: React.DragEvent) => {
+    event.dataTransfer.setData('application/reactflow', type);
     event.dataTransfer.setData('application/reactflow-label', label);
     event.dataTransfer.effectAllowed = 'move';
   };
 
   return (
-    <aside className="w-64 border-r p-4 shrink-0 bg-card overflow-y-auto flex flex-col gap-4">
-      <div>
-        <h2 className="text-sm font-semibold mb-4 text-muted-foreground uppercase tracking-wider">Components</h2>
-        <div className="flex flex-col gap-2">
-          {SIDEBAR_ITEMS.map((item) => (
-            <div
-              key={item.type}
-              className="flex items-center gap-3 p-3 rounded-lg border bg-background hover:border-primary hover:shadow-sm cursor-grab active:cursor-grabbing transition-all"
-              onDragStart={(event) => onDragStart(event, item.type, item.label)}
-              draggable
-            >
-              <div className="shrink-0">{item.icon}</div>
-              <span className="text-sm font-medium">{item.label}</span>
-            </div>
-          ))}
-        </div>
+    <div
+      draggable
+      onDragStart={onDragStart}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      title={PURPOSE[type]}
+      className="cursor-grab rounded-lg bg-[var(--bench)] px-2 pb-2 pt-3 text-center transition-colors hover:bg-accent active:cursor-grabbing"
+    >
+      <div className="h-11">
+        <Scene speed={isHovered ? 1 : 0} utilization={isHovered ? 0.5 : 0} waiting={0} hitRate={80} targets={3} target={1} />
       </div>
-    </aside>
+      <div className="mt-1.5 truncate text-xs font-medium">{label}</div>
+    </div>
   );
 }

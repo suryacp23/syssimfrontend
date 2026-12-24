@@ -22,18 +22,25 @@ export interface SceneProps {
   target: number;
 }
 
-const WIDTH = 140;
-const HEIGHT = 64;
 const DIM = 'var(--scene-dim)';
 const LINE = 'var(--scene-line)';
 const FACE = 'var(--scene-face)';
 
-function Scene({ svgRef, children }: { svgRef: RefObject<SVGSVGElement | null>; children: ReactNode }) {
+function Scene({
+  svgRef,
+  clip = false,
+  children,
+}: {
+  svgRef: RefObject<SVGSVGElement | null>;
+  /** Cuts off parts that move past the edge. */
+  clip?: boolean;
+  children: ReactNode;
+}) {
   return (
     <svg
       ref={svgRef}
-      viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-      className="h-full w-full overflow-hidden"
+      viewBox="0 2 140 60"
+      className={clip ? 'h-full w-full overflow-hidden' : 'h-full w-full overflow-visible'}
       fill="none"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -286,7 +293,7 @@ function QueueScene({ speed, waiting }: SceneProps) {
   useLoop(ref, buildQueue, speed);
   const crowded = waiting > 0;
   return (
-    <Scene svgRef={ref}>
+    <Scene svgRef={ref} clip>
       <g className="belt">
         {range(7).map((i) => (
           <g key={i} transform={`translate(${-24 + i * 26} 20)`}>
@@ -311,9 +318,9 @@ function QueueScene({ speed, waiting }: SceneProps) {
 const buildKafka: BuildLoop = (tl, root) => {
   root.querySelectorAll('.partition').forEach((partition, row) => {
     const records = partition.querySelectorAll('.record');
-    tl.fromTo(records, { opacity: 0.12 }, { opacity: 1, duration: 0.1, stagger: 0.17 }, row * 0.12)
+    tl.fromTo(records, { opacity: 0.35 }, { opacity: 1, duration: 0.1, stagger: 0.17 }, row * 0.12)
       .fromTo(partition.querySelector('.reader'), { x: 0 }, { x: 98, duration: 1.5, ease: `steps(8)` }, row * 0.12 + 0.35)
-      .to(records, { opacity: 0.12, duration: 0.2 }, 2.25);
+      .to(records, { opacity: 0.35, duration: 0.2 }, 2.25);
   });
 };
 
@@ -328,7 +335,7 @@ function KafkaScene({ speed }: SceneProps) {
             P{row}
           </text>
           {range(9).map((i) => (
-            <rect key={i} className="record" x={20 + i * 12.3} y={3} width={10} height={11} rx={1.5} fill="#d97706" opacity={i < 6 - row ? 0.8 : 0.12} />
+            <rect key={i} className="record" x={20 + i * 12.3} y={3} width={10} height={11} rx={1.5} fill="#d97706" opacity={0.35} />
           ))}
           <path className="reader" d="M25 -2l-3-3h6z" fill="#fcd34d" transform="translate(0 3)" />
         </g>
@@ -374,6 +381,30 @@ function CdnScene({ speed, hitRate }: SceneProps) {
     </Scene>
   );
 }
+
+/** What a component is for, in a few words. */
+export const PURPOSE: Record<SystemNodeType, string> = {
+  client: 'Sends the requests',
+  api: 'Runs your code',
+  loadBalancer: 'Spreads the traffic',
+  database: 'Stores the data',
+  redis: 'Answers from memory',
+  queue: 'Holds work for later',
+  kafka: 'Keeps a log of events',
+  cdn: 'Answers close to the user',
+};
+
+/** Colour of the pulses a component sends out. */
+export const SIGNAL_COLORS: Record<SystemNodeType, string> = {
+  client: '#60a5fa',
+  api: '#4ade80',
+  loadBalancer: '#c084fc',
+  database: '#a5b4fc',
+  redis: '#f87171',
+  queue: '#fb923c',
+  kafka: '#fbbf24',
+  cdn: '#22d3ee',
+};
 
 export const SCENES: Record<SystemNodeType, ComponentType<SceneProps>> = {
   client: ClientScene,

@@ -53,12 +53,12 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="flex h-screen w-full items-center justify-center p-4">
+    <div className="flex w-full justify-center">
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-2xl">Sign Up</CardTitle>
           <CardDescription>
-            Enter your details below to create your account.
+            It takes a minute. Your designs are saved to this account.
           </CardDescription>
         </CardHeader>
         <CardContent>

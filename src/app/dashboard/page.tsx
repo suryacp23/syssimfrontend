@@ -59,7 +59,7 @@ export default function DashboardPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Projects</h1>
           <p className="text-muted-foreground mt-1">
-            Manage your system design architectures
+            Open a design, or start a new one
           </p>
         </div>
         <div className="flex items-center gap-4 w-full sm:w-auto">

@@ -3,7 +3,7 @@ import { useScalingStore, LoadBalancerAlgo } from '@/store/scalingStore';
 import { useCanvasStore } from '@/store/canvasStore';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
-import { Activity, Users, Settings2, Server } from 'lucide-react';
+import { Users, Settings2, Server } from 'lucide-react';
 import { DEFAULT_SCALING_POLICY, ScalingMetric } from '@/simulation/load/ScalingPolicy';
 
 export function LoadPanel() {
@@ -26,12 +26,9 @@ export function LoadPanel() {
   );
 
   return (
-    <div className="absolute bottom-16 left-1/2 -translate-x-1/2 w-[480px] bg-background/95 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 shadow-2xl rounded-xl overflow-hidden z-20">
-      <div className="px-4 py-3 bg-zinc-50 dark:bg-zinc-900/50 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-sm font-bold text-zinc-900 dark:text-zinc-100">
-          <Activity className="w-4 h-4 text-emerald-500" />
-          Load & Scaling Settings
-        </div>
+    <div className="w-80 overflow-hidden rounded-xl border bg-card shadow-xl">
+      <div className="px-4 py-3 border-b flex items-center justify-between">
+        <h3 className="text-sm font-semibold">Load & Scale</h3>
         <div className="flex bg-zinc-200/50 dark:bg-zinc-800/50 p-0.5 rounded-lg">
           <button 
             onClick={() => setTab('load')}
@@ -48,7 +45,7 @@ export function LoadPanel() {
         </div>
       </div>
 
-      <div className="p-4 max-h-[400px] overflow-y-auto">
+      <div className="p-4 max-h-[calc(100vh-14rem)] overflow-y-auto">
         {tab === 'load' && (
           <div className="space-y-6">
             <div className="space-y-3">
@@ -103,7 +100,7 @@ export function LoadPanel() {
                     onClick={() => setTrafficPattern({ ...trafficPattern, type })}
                     className={`px-3 py-2 rounded-lg border text-xs font-medium text-left transition-colors capitalize
                       ${trafficPattern.type === type 
-                        ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' 
+                        ? 'border-foreground/60 bg-accent' 
                         : 'border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/50'
                       }
                     `}

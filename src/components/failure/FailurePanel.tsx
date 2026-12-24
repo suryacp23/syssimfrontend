@@ -9,20 +9,19 @@ export function FailurePanel() {
   const { config, setConfig } = useFailureStore();
 
   return (
-    <div className="bg-background/95 border border-zinc-200 dark:border-zinc-800 shadow-xl rounded-xl w-[280px] flex flex-col backdrop-blur-md">
+    <div className="w-72 rounded-xl border bg-card shadow-xl">
       <div className="flex items-center gap-2 p-3 border-b border-border/50">
-        <Activity className="w-4 h-4 text-rose-500" />
-        <h3 className="font-bold text-sm">Failure Controls</h3>
+        <h3 className="text-sm font-semibold">Chaos</h3>
       </div>
       
-      <div className="p-4 flex flex-col gap-5 overflow-y-auto max-h-[60vh] scrollbar-thin">
+      <div className="p-4 flex flex-col gap-5 overflow-y-auto max-h-[calc(100vh-14rem)] scrollbar-thin">
         
         {/* Component Failures */}
         <div className="flex flex-col gap-3">
-          <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Component Outages</Label>
+          <Label className="text-xs font-semibold text-muted-foreground">Failures</Label>
           <div className="flex items-center justify-between">
             <Label htmlFor="serverCrash" className="flex items-center gap-2 text-sm cursor-pointer">
-              <ServerCrash className="w-4 h-4 text-rose-500" /> Crash API Server
+              <ServerCrash className="w-4 h-4 text-muted-foreground" /> Crash API Server
             </Label>
             <Switch 
               id="serverCrash" 
@@ -32,7 +31,7 @@ export function FailurePanel() {
           </div>
           <div className="flex items-center justify-between">
             <Label htmlFor="dbDown" className="flex items-center gap-2 text-sm cursor-pointer">
-              <Database className="w-4 h-4 text-indigo-500" /> Database Down
+              <Database className="w-4 h-4 text-muted-foreground" /> Database Down
             </Label>
             <Switch 
               id="dbDown" 
@@ -42,7 +41,7 @@ export function FailurePanel() {
           </div>
           <div className="flex items-center justify-between">
             <Label htmlFor="redisDown" className="flex items-center gap-2 text-sm cursor-pointer">
-              <Box className="w-4 h-4 text-red-500" /> Redis Down
+              <Box className="w-4 h-4 text-muted-foreground" /> Redis Down
             </Label>
             <Switch 
               id="redisDown" 
@@ -52,7 +51,7 @@ export function FailurePanel() {
           </div>
           <div className="flex items-center justify-between">
             <Label htmlFor="queueFail" className="flex items-center gap-2 text-sm cursor-pointer">
-              <Server className="w-4 h-4 text-orange-500" /> Queue Failure
+              <Server className="w-4 h-4 text-muted-foreground" /> Queue Failure
             </Label>
             <Switch 
               id="queueFail" 
@@ -62,7 +61,7 @@ export function FailurePanel() {
           </div>
           <div className="flex items-center justify-between">
             <Label htmlFor="kafkaFail" className="flex items-center gap-2 text-sm cursor-pointer">
-              <Activity className="w-4 h-4 text-green-500" /> Kafka Failure
+              <Activity className="w-4 h-4 text-muted-foreground" /> Kafka Failure
             </Label>
             <Switch 
               id="kafkaFail" 
@@ -72,7 +71,7 @@ export function FailurePanel() {
           </div>
           <div className="flex items-center justify-between">
             <Label htmlFor="cpuOverload" className="flex items-center gap-2 text-sm cursor-pointer">
-              <Cpu className="w-4 h-4 text-yellow-500" /> CPU Overload
+              <Cpu className="w-4 h-4 text-muted-foreground" /> CPU Overload
             </Label>
             <Switch 
               id="cpuOverload" 
@@ -86,7 +85,7 @@ export function FailurePanel() {
 
         {/* Network Failures */}
         <div className="flex flex-col gap-3">
-          <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Network & Chaos</Label>
+          <Label className="text-xs font-semibold text-muted-foreground">Network</Label>
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <Label className="text-sm">Network Delay</Label>
@@ -117,13 +116,13 @@ export function FailurePanel() {
 
         <div className="h-px bg-border/50" />
 
-        {/* Resilience Policies */}
+        {/* Protection */}
         <div className="flex flex-col gap-3">
-          <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Resilience Policies</Label>
+          <Label className="text-xs font-semibold text-muted-foreground">Protection</Label>
           
           <div className="flex items-center justify-between">
             <Label htmlFor="circuitBreaker" className="flex items-center gap-2 text-sm cursor-pointer">
-              <ShieldAlert className="w-4 h-4 text-emerald-500" /> Circuit Breaker
+              <ShieldAlert className="w-4 h-4 text-muted-foreground" /> Circuit Breaker
             </Label>
             <Switch 
               id="circuitBreaker" 
@@ -147,7 +146,7 @@ export function FailurePanel() {
 
           <div className="space-y-3 mt-2">
             <div className="flex items-center justify-between">
-              <Label className="text-sm">Retries (w/ Backoff)</Label>
+              <Label className="text-sm">Retries</Label>
               <span className="text-xs font-mono bg-muted px-1.5 py-0.5 rounded text-muted-foreground">{config.retryCount}</span>
             </div>
             <Slider 

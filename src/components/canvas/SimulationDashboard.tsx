@@ -1,245 +1,172 @@
 "use client";
 
 import React from 'react';
-import { useSimulationStore } from '@/store/simulationStore';
+import { ChevronRight, TriangleAlert, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import type { SimRequest } from '@/simulation/request/SimRequest';
 import { useCanvasStore } from '@/store/canvasStore';
 import { useMetricsStore } from '@/store/metricsStore';
 import { useScalingStore } from '@/store/scalingStore';
-import { CheckCircle2, XCircle, Clock, ChevronRight, Activity, DollarSign, AlertTriangle, Zap } from 'lucide-react';
+import { useSimulationStore } from '@/store/simulationStore';
 
+const ms = (value: number) => `${Math.round(value).toLocaleString()} ms`;
+
+/** The results beside the canvas, during and after a run. */
 export function SimulationDashboard() {
-  const { isRunning, isCompleted, requests, selectedRequestId, setSelectedRequestId } = useSimulationStore();
-  const { metrics, recommendations } = useMetricsStore(state => state);
+  const { isRunning, isCompleted, isPaused, requests, selectedRequestId, setSelectedRequestId } = useSimulationStore();
+  const metrics = useMetricsStore((s) => s.metrics);
+  const recommendations = useMetricsStore((s) => s.recommendations);
+  const openReport = useMetricsStore((s) => s.toggleFullDashboard);
+  const planned = useScalingStore((s) => s.virtualUsers * s.requestsPerVu);
+  const cost = useScalingStore((s) => s.estimatedMonthlyCost);
   const { activeProjectId, projects } = useCanvasStore();
-  const totalGenerated = useScalingStore(state => state.virtualUsers * state.requestsPerVu);
 
   if (!isRunning) return null;
 
   const nodes = activeProjectId ? projects[activeProjectId]?.nodes || [] : [];
-  
-  const selectedRequest = requests.find(r => r.id === selectedRequestId);
+  const nameOf = (nodeId: string) => nodes.find((n) => n.id === nodeId)?.data?.label || nodeId;
+  const selected = requests.find((r) => r.id === selectedRequestId);
 
-  const hitRate = metrics.cacheHitRatio;
+  const finished = metrics.completedRequests + metrics.failedRequests;
   // Requests start one by one, so count against the whole planned load while running.
-  const totalRequests = isCompleted ? metrics.totalRequests : Math.max(totalGenerated, metrics.totalRequests);
-  const finishedRequests = metrics.completedRequests + metrics.failedRequests;
-  const activeCount = metrics.activeRequests;
-
-  const getNodeLabel = (nodeId: string) => {
-    const node = nodes.find(n => n.id === nodeId);
-    return node?.data?.label || nodeId;
-  };
+  const total = isCompleted ? metrics.totalRequests : Math.max(planned, metrics.totalRequests);
+  const share = (n: number) => `${total > 0 ? (n / total) * 100 : 0}%`;
 
   return (
-    <aside className="w-80 border-l p-4 shrink-0 bg-card overflow-y-auto flex flex-col h-full z-15 select-none animate-in slide-in-from-right duration-200">
-      <div className="flex items-center justify-between border-b pb-3 mb-4">
-        <div className="flex items-center gap-2">
-          {isCompleted ? (
-            <>
-              <CheckCircle2 className="w-4 h-4 text-green-500 animate-bounce" />
-              <h2 className="text-sm font-bold uppercase tracking-wider text-green-600 dark:text-green-400">Simulation Report</h2>
-            </>
-          ) : (
-            <>
-              <Activity className="w-4 h-4 text-blue-500 animate-pulse" />
-              <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">Simulation Panel</h2>
-            </>
-          )}
+    <aside className="flex h-full w-80 shrink-0 flex-col gap-5 overflow-y-auto border-l bg-card p-4">
+      <section>
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-sm font-semibold">{isCompleted ? 'Finished' : isPaused ? 'Paused' : 'Running'}</h2>
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {finished.toLocaleString()} of {total.toLocaleString()} requests
+          </span>
         </div>
-        <button
-          onClick={() => useMetricsStore.getState().toggleFullDashboard(true)}
-          className="p-1 hover:bg-muted rounded text-zinc-500 hover:text-foreground cursor-pointer"
-          title="Open advanced Observability Dashboard"
-        >
-          <Activity className="w-4 h-4 text-blue-500 animate-pulse" />
-        </button>
-      </div>
-
-      {/* Observability center banner button */}
-      <button
-        onClick={() => useMetricsStore.getState().toggleFullDashboard(true)}
-        className="mb-4 w-full flex items-center justify-between px-3 py-2 border border-blue-500/35 bg-blue-500/5 hover:bg-blue-500/10 rounded-xl cursor-pointer text-xs font-bold text-blue-600 dark:text-blue-400 transition-colors animate-pulse"
-      >
-        <div className="flex items-center gap-1.5">
-          <Activity className="w-3.5 h-3.5" />
-          <span>Open Observability Center</span>
-        </div>
-        <ChevronRight className="w-3.5 h-3.5" />
-      </button>
-
-      {/* Metrics Counters */}
-      <div className="space-y-4 mb-6">
-        <div className="grid grid-cols-2 gap-2.5">
-          <div className="p-3 bg-muted/40 border border-blue-500/20 rounded-xl flex flex-col gap-1 relative overflow-hidden">
-            <div className="absolute top-0 right-0 p-2 opacity-10">
-              <Activity className="w-8 h-8 text-blue-500" />
-            </div>
-            <span className="text-[10px] font-black text-blue-600 dark:text-blue-400 uppercase">Active Reqs</span>
-            <span className="text-lg font-extrabold flex items-baseline gap-1">
-              {activeCount}
-              <span className="text-[10px] text-muted-foreground font-medium">in flight</span>
-            </span>
-          </div>
-          <div className="p-3 bg-muted/40 border rounded-xl flex flex-col gap-1">
-            <span className="text-[10px] font-black text-muted-foreground uppercase">Requests Run</span>
-            <span className="text-lg font-extrabold">{finishedRequests} <span className="text-sm text-muted-foreground font-medium">/ {totalRequests}</span></span>
-          </div>
-          <div className="p-3 bg-muted/40 border rounded-xl flex flex-col gap-1 col-span-2">
-            <span className="text-[10px] font-black text-muted-foreground uppercase">Cache Hit Rate</span>
-            <span className="text-lg font-extrabold text-indigo-600 dark:text-indigo-400">{hitRate}%</span>
-          </div>
+        <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-[var(--scene-dim)]">
+          <div className="bg-emerald-400 transition-[width] duration-200" style={{ width: share(metrics.completedRequests) }} />
+          <div className="bg-rose-500 transition-[width] duration-200" style={{ width: share(metrics.failedRequests) }} />
         </div>
 
-        <div className="p-3 bg-muted/40 border rounded-xl space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-zinc-500 flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-green-500" />
-              Completed
-            </span>
-            <span className="font-bold text-green-600 dark:text-green-400">{metrics.completedRequests}</span>
-          </div>
-          <div className="flex items-center justify-between text-xs border-t pt-2">
-            <span className="font-semibold text-zinc-500 flex items-center gap-1.5">
-              <XCircle className="w-3.5 h-3.5 text-destructive" />
-              Failed
-            </span>
-            <span className="font-bold text-destructive">{metrics.failedRequests}</span>
-          </div>
+        <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">
+          <Figure label="Succeeded" value={finished > 0 ? `${metrics.successRate}%` : '–'} />
+          <Figure
+            label="Failed"
+            value={metrics.failedRequests.toLocaleString()}
+            className={metrics.failedRequests > 0 ? 'text-rose-400' : undefined}
+          />
+          <Figure label="Average latency" value={ms(metrics.averageLatency)} />
+          <Figure label="P95 latency" value={ms(metrics.p95Latency)} />
+          <Figure label="In flight" value={metrics.activeRequests.toLocaleString()} />
+          <Figure
+            label="Cache hits"
+            value={metrics.cacheHits + metrics.cacheMisses > 0 ? `${metrics.cacheHitRatio}%` : '–'}
+          />
+          {isCompleted && <Figure label="Estimated cost" value={`$${cost.toLocaleString()} a month`} />}
         </div>
 
-        <div className="p-3 bg-muted/40 border rounded-xl space-y-2">
-          <span className="text-[10px] font-black text-muted-foreground uppercase block mb-1">Latency Stats</span>
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-zinc-500">Average Latency</span>
-            <span className="font-bold text-foreground flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5 text-zinc-400" />
-              {Math.round(metrics.averageLatency)}ms
-            </span>
-          </div>
-          <div className="flex items-center justify-between text-xs border-t pt-2">
-            <span className="font-semibold text-zinc-500">Min / Max Latency</span>
-            <span className="font-bold text-foreground">
-              {Math.round(metrics.minLatency)}ms / {Math.round(metrics.maxLatency)}ms
-            </span>
-          </div>
-        </div>
-        
-        {isCompleted && (
-          <div className="p-3 bg-blue-500/10 border border-blue-500/30 rounded-xl flex items-center justify-between shadow-sm">
-            <div className="flex flex-col">
-               <span className="text-[10px] font-black text-blue-600/80 dark:text-blue-400/80 uppercase">Est. Monthly Cost</span>
-               <span className="text-sm font-bold text-blue-700 dark:text-blue-300">Architecture Total</span>
-            </div>
-            <div className="flex items-center text-lg font-black text-blue-700 dark:text-blue-300">
-               <DollarSign className="w-5 h-5 mr-0.5" />
-               {useScalingStore.getState().estimatedMonthlyCost.toFixed(2)}
-            </div>
-          </div>
-        )}
+        <Button variant="outline" size="sm" className="mt-4 w-full cursor-pointer" onClick={() => openReport(true)}>
+          Open full report
+        </Button>
+      </section>
 
-        {/* Performance Recommendations */}
-        {isCompleted && recommendations.length > 0 && (
-          <div className="space-y-2 mt-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Zap className="w-3.5 h-3.5 text-amber-500" />
-              Insights & Recommendations
-            </h3>
-            <div className="flex flex-col gap-2">
-              {recommendations.map((rec, i) => (
-                <div key={i} className={`p-3 rounded-xl border text-xs ${
-                  rec.severity === 'high' ? 'bg-destructive/10 border-destructive/30 text-destructive' :
-                  rec.severity === 'medium' ? 'bg-orange-500/10 border-orange-500/30 text-orange-600 dark:text-orange-400' :
-                  'bg-blue-500/10 border-blue-500/30 text-blue-600 dark:text-blue-400'
-                }`}>
-                  <div className="font-bold flex items-center gap-1.5 mb-1">
-                    {rec.severity === 'high' && <AlertTriangle className="w-3.5 h-3.5 shrink-0" />}
-                    <span>{rec.nodeName} ({rec.nodeId})</span>
-                  </div>
-                  <p className="font-medium opacity-90 mb-2">{rec.issue}</p>
-                  <p className="opacity-80 leading-relaxed bg-background/50 p-1.5 rounded">{rec.recommendation}</p>
+      {isCompleted && recommendations.length > 0 && (
+        <section>
+          <h3 className="mb-2 text-sm font-semibold">What to improve</h3>
+          <div className="space-y-2">
+            {recommendations.map((rec, i) => (
+              <div key={i} className="rounded-lg bg-[var(--bench)] p-3 text-xs leading-relaxed">
+                <div className={cn('flex items-center gap-1.5 font-medium', rec.severity === 'high' ? 'text-rose-400' : 'text-amber-400')}>
+                  <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
+                  {rec.nodeName}
                 </div>
-              ))}
-            </div>
+                <p className="mt-1">{rec.issue}</p>
+                <p className="mt-1 text-muted-foreground">{rec.recommendation}</p>
+              </div>
+            ))}
           </div>
-        )}
-      </div>
+        </section>
+      )}
 
-      {/* Requests History List */}
-      <div className="flex-1 flex flex-col min-h-0 border rounded-xl overflow-hidden bg-muted/10">
-        <div className="px-3 py-2 border-b bg-muted/40 text-[10px] font-black text-zinc-500 dark:text-zinc-400 uppercase">
-          Request Execution History
-        </div>
-        <div className="flex-1 overflow-y-auto divide-y divide-border/50 font-mono text-xs">
-          {requests.length === 0 ? (
-            <div className="h-full flex items-center justify-center text-muted-foreground/60 text-center p-4">
-              Waiting for requests to run...
-            </div>
-          ) : (
-            requests.map((req) => (
+      {selected ? (
+        <RequestDetail request={selected} nameOf={nameOf} onClose={() => setSelectedRequestId(null)} />
+      ) : (
+        <section className="flex min-h-40 flex-1 flex-col">
+          <h3 className="mb-1 text-sm font-semibold">First requests</h3>
+          <div className="-mx-2 min-h-0 flex-1 overflow-y-auto">
+            {requests.map((request) => (
               <button
-                key={req.id}
-                onClick={() => setSelectedRequestId(req.id)}
-                className={`w-full text-left px-3 py-2 flex items-center justify-between transition-colors hover:bg-muted/50 cursor-pointer ${
-                  selectedRequestId === req.id ? 'bg-blue-50/50 dark:bg-blue-950/20 border-l-2 border-blue-500 pl-2.5' : ''
-                }`}
+                key={request.id}
+                type="button"
+                onClick={() => setSelectedRequestId(request.id)}
+                className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-left text-xs tabular-nums hover:bg-accent"
               >
-                <span className="font-semibold">{req.id}</span>
-                <div className="flex items-center gap-1.5 text-[10px]">
-                  <span>{Math.round(req.latency)}ms</span>
-                  {req.status === 'COMPLETED' && <span className="w-1.5 h-1.5 rounded-full bg-green-500" />}
-                  {req.status === 'FAILED' && <span className="w-1.5 h-1.5 rounded-full bg-red-500" />}
-                  {(req.status === 'PROCESSING' || req.status === 'NETWORK' || req.status === 'QUEUED' || req.status === 'CREATED') && <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-ping" />}
-                </div>
+                <span className="flex items-center gap-2">
+                  <span className={cn('h-1.5 w-1.5 rounded-full', lampOf(request))} />
+                  {request.id}
+                </span>
+                <span className="text-muted-foreground">{request.latency > 0 ? ms(request.latency) : ''}</span>
               </button>
-            ))
-          )}
-        </div>
-      </div>
-
-      {/* Selected Request Detail Panel */}
-      {selectedRequest && (
-        <div className="mt-4 p-3 bg-muted/40 border rounded-xl space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-150 shrink-0">
-          <div className="flex items-center justify-between border-b pb-1.5">
-            <span className="font-bold text-xs">{selectedRequest.id} Path</span>
-            <span className={`text-[10px] px-1.5 py-0.5 rounded font-black uppercase ${
-              selectedRequest.status === 'COMPLETED' 
-                ? 'bg-green-155 text-green-800 dark:bg-green-950/40 dark:text-green-400'
-                : selectedRequest.status === 'FAILED'
-                  ? 'bg-destructive/10 text-destructive'
-                  : 'bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-400'
-            }`}>
-              {selectedRequest.status}
-            </span>
+            ))}
           </div>
-
-          <div className="space-y-1.5">
-            <span className="text-[9px] font-black text-muted-foreground uppercase block">Request Traversal Route</span>
-            <div className="flex flex-wrap items-center gap-1 text-[11px] font-semibold text-foreground leading-relaxed">
-              {selectedRequest.path.map((nodeId, idx) => (
-                <React.Fragment key={idx}>
-                  {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />}
-                  <span className="px-1.5 py-0.5 bg-background border rounded text-xs truncate max-w-[90px]" title={getNodeLabel(nodeId)}>
-                    {getNodeLabel(nodeId)}
-                  </span>
-                </React.Fragment>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-1 border-t pt-2">
-            <span className="text-[9px] font-black text-muted-foreground uppercase block mb-1">Timeline Logs</span>
-            <div className="max-h-28 overflow-y-auto space-y-1 font-mono text-[10px] leading-relaxed text-muted-foreground">
-              {selectedRequest.logs.map((log, idx) => (
-                <div key={idx} className="flex gap-1.5 align-top">
-                  <span className="text-zinc-500 font-bold shrink-0">[{Math.round(log.timestamp)}ms]</span>
-                  <span className="font-semibold text-zinc-700 dark:text-zinc-300">{getNodeLabel(log.nodeId)}:</span>
-                  <span>{log.event}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        </section>
       )}
     </aside>
   );
+}
+
+function Figure({ label, value, className }: { label: string; value: string; className?: string }) {
+  return (
+    <div>
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className={cn('text-lg font-semibold leading-6 tabular-nums', className)}>{value}</div>
+    </div>
+  );
+}
+
+function RequestDetail({
+  request,
+  nameOf,
+  onClose,
+}: {
+  request: SimRequest;
+  nameOf: (id: string) => string;
+  onClose: () => void;
+}) {
+  return (
+    <section>
+      <div className="mb-2 flex items-center justify-between">
+        <h3 className="flex items-center gap-2 text-sm font-semibold">
+          <span className={cn('h-1.5 w-1.5 rounded-full', lampOf(request))} />
+          {request.id}
+        </h3>
+        <button type="button" onClick={onClose} aria-label="Back to the list" className="cursor-pointer rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <div className="mb-3 flex flex-wrap items-center gap-1 text-xs">
+        {request.path.map((nodeId, i) => (
+          <React.Fragment key={i}>
+            {i > 0 && <ChevronRight className="h-3 w-3 text-muted-foreground" />}
+            <span>{nameOf(nodeId)}</span>
+          </React.Fragment>
+        ))}
+      </div>
+      <ol className="space-y-1.5 border-l pl-3 text-xs leading-snug">
+        {request.logs.map((log, i) => (
+          <li key={i}>
+            <span className="tabular-nums text-muted-foreground">{ms(log.timestamp - request.createdAt)}</span>{' '}
+            <span className="font-medium">{nameOf(log.nodeId)}</span>{' '}
+            <span className="text-muted-foreground">{log.event}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function lampOf(request: SimRequest): string {
+  if (request.status === 'COMPLETED') return 'bg-emerald-400';
+  if (request.status === 'FAILED') return 'bg-rose-500';
+  if (request.status === 'CREATED') return 'bg-[var(--scene-dim)]';
+  return 'bg-sky-400';
 }

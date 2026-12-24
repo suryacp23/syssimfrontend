@@ -42,8 +42,8 @@ import { VirtualClock } from './VirtualClock';
 
 /** Only the first requests are listed and logged one by one. The rest count in the metrics only. */
 const MAX_UI_REQUESTS = 200;
-/** Moving dots drawn on one edge at a time. More only slow the browser down. */
-const MAX_DOTS_PER_EDGE = 20;
+/** Pulses shown in one cable at a time, evenly spread. More would melt into one line of light. */
+const MAX_PULSES_PER_EDGE = 5;
 /** A request that passes this many nodes is going round in a circle. */
 const MAX_HOPS = 50;
 
@@ -65,7 +65,7 @@ export class SimulationEngine {
   private activeCounts: Record<string, number> = {};
   private transitCounts: Record<string, number> = {};
   private processedCounts: Record<string, number> = {};
-  private dotsOnEdge = new Map<string, number>();
+  private lastPulseAt = new Map<string, number>();
 
   private replicas = new Map<string, number>();
   private lastScaleTime = new Map<string, number>();
@@ -90,7 +90,7 @@ export class SimulationEngine {
     this.activeCounts = {};
     this.transitCounts = {};
     this.processedCounts = {};
-    this.dotsOnEdge.clear();
+    this.lastPulseAt.clear();
     this.replicas.clear();
     this.lastScaleTime.clear();
     this.dirtyRequestIds.clear();
@@ -513,12 +513,13 @@ export class SimulationEngine {
   }
 
   public startEdgeAnimation(edgeId: string, request: SimRequest, arrivalTime: number): void {
-    const dots = this.dotsOnEdge.get(edgeId) ?? 0;
-    if (dots >= MAX_DOTS_PER_EDGE) return;
-    this.dotsOnEdge.set(edgeId, dots + 1);
+    const now = this.clock.now();
+    const durationMs = arrivalTime - now;
+    const sinceLast = now - (this.lastPulseAt.get(edgeId) ?? -Infinity);
+    if (sinceLast < durationMs / MAX_PULSES_PER_EDGE) return;
+    this.lastPulseAt.set(edgeId, now);
 
-    const animId = `anim-${request.id}-${edgeId}-${this.clock.now()}`;
-    const durationMs = arrivalTime - this.clock.now();
+    const animId = `anim-${request.id}-${edgeId}-${now}`;
     useSimulationStore.getState().addAnimatingEdge(edgeId, request.id, animId, durationMs);
     this.scheduleEvent({
       id: `evt-edge-clear-${animId}`,
@@ -532,7 +533,6 @@ export class SimulationEngine {
 
   private endEdgeAnimation(event: SimEvent): void {
     if (!event.edgeId || !event.data?.animId) return;
-    this.dotsOnEdge.set(event.edgeId, (this.dotsOnEdge.get(event.edgeId) ?? 1) - 1);
     useSimulationStore.getState().removeAnimatingEdge(event.edgeId, event.data.animId);
   }
 

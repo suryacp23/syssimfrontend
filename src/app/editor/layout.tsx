@@ -39,7 +39,7 @@ export default function EditorLayout({
         <CanvasSidebar />
 
         {/* Canvas (React Flow) */}
-        <main className="flex-1 relative bg-muted/20">
+        <main className="flex-1 relative bg-[var(--bench)]">
           {children}
         </main>
 
@@ -49,10 +49,6 @@ export default function EditorLayout({
         <MetricsDashboard />
       </div>
 
-      {/* Bottom Status Bar */}
-      <footer className="h-8 border-t flex items-center px-4 text-xs text-muted-foreground shrink-0 bg-card">
-        Status: Ready
-      </footer>
     </div>
   );
 }

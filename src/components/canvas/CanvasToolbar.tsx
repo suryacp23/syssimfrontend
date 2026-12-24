@@ -4,8 +4,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { useReactFlow, useOnSelectionChange, Node, Edge } from '@xyflow/react';
 import { useCanvasStore } from '@/store/canvasStore';
 import { Button } from '@/components/ui/button';
-import { ZoomIn, ZoomOut, Expand, Maximize, Trash2, Save, Loader2, Keyboard, Undo2, Redo2 } from 'lucide-react';
-import { COMPACT_NODE_HEIGHT, NODE_HEIGHT } from '@/types/node';
+import { ZoomIn, ZoomOut, Maximize, Trash2, Save, Loader2, Keyboard, Undo2, Redo2 } from 'lucide-react';
+import { FIT_VIEW } from '@/hooks/useCanvasView';
 import { useSaveDiagram } from '@/hooks/useSaveDiagram';
 import { toast } from 'sonner';
 import {
@@ -38,17 +38,6 @@ export function CanvasToolbar() {
   };
 
   const dirty = activeProjectId ? isDirty[activeProjectId] : false;
-  const enlargeNodes = useCanvasStore((state) => state.enlargeNodes);
-  const hasCompactNodes = (activeProjectId ? (projects[activeProjectId]?.nodes ?? []) : []).some(
-    (node) => (node.data.height ?? NODE_HEIGHT) < COMPACT_NODE_HEIGHT
-  );
-
-  const handleEnlarge = () => {
-    enlargeNodes();
-    // The new sizes have to be drawn before the view can be fitted to them.
-    setTimeout(() => fitView({ duration: 800, padding: 0.2, maxZoom: 1.2 }), 50);
-  };
-
   const handleSave = useCallback((isAutoSave = false) => {
     if (!activeProjectId) return;
     if (saveDiagramMutation.isPending) return;
@@ -131,7 +120,7 @@ export function CanvasToolbar() {
   };
 
   return (
-    <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-background border shadow-sm rounded-lg p-1.5 flex items-center gap-1">
+    <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-card border shadow-lg rounded-xl p-1 flex items-center gap-1">
       <Button variant="ghost" size="icon" onClick={() => undo()} disabled={!canUndo} title="Undo (Ctrl+Z)">
         <Undo2 className="w-4 h-4" />
       </Button>
@@ -147,15 +136,9 @@ export function CanvasToolbar() {
       <Button variant="ghost" size="icon" onClick={() => zoomIn()} title="Zoom In">
         <ZoomIn className="w-4 h-4" />
       </Button>
-      <Button variant="ghost" size="icon" onClick={() => fitView({ duration: 800, padding: 0.3, maxZoom: 1.2 })} title="Fit View">
+      <Button variant="ghost" size="icon" onClick={() => fitView({ ...FIT_VIEW, duration: 500 })} title="Fit View">
         <Maximize className="w-4 h-4" />
       </Button>
-      {hasCompactNodes && (
-        <Button variant="ghost" size="sm" onClick={handleEnlarge} className="gap-2 cursor-pointer" title="Make the components big enough to show them at work">
-          <Expand className="w-4 h-4" />
-          Show details
-        </Button>
-      )}
       
       <div className="w-px h-6 bg-border mx-1" />
       

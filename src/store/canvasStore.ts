@@ -11,7 +11,7 @@ import {
   applyEdgeChanges,
   reconnectEdge,
 } from '@xyflow/react';
-import { SystemNodeData, NODE_HEIGHT, NODE_WIDTH } from '@/types/node';
+import { SystemNodeData, NODE_HEIGHT, NODE_SIZES, NODE_WIDTH } from '@/types/node';
 import { v4 as uuidv4 } from 'uuid';
 
 export type SystemNode = Node<SystemNodeData>;
@@ -38,7 +38,6 @@ interface CanvasState {
   onConnect: OnConnect;
   addNode: (node: SystemNode) => void;
   updateNodeData: (nodeId: string, data: Partial<SystemNodeData>) => void;
-  enlargeNodes: () => void;
   removeNode: (nodeId: string) => void;
   removeEdge: (edgeId: string) => void;
   setSelectedNodeId: (nodeId: string | null) => void;
@@ -59,6 +58,20 @@ interface CanvasState {
   undo: () => void;
   redo: () => void;
   pushState: () => void;
+}
+
+/** Diagrams from before the drawings have boxes of 60px. Enlarge them, and move them apart to fit. */
+function makeRoomForDrawings(nodes: SystemNode[]): SystemNode[] {
+  if (!nodes.some((node) => (node.data.height ?? NODE_HEIGHT) < NODE_SIZES.small.height)) return nodes;
+  return nodes.map((node) => ({
+    ...node,
+    position: { x: node.position.x * 1.5, y: node.position.y * 1.9 },
+    data: {
+      ...node.data,
+      width: Math.max(node.data.width ?? 0, NODE_WIDTH),
+      height: Math.max(node.data.height ?? 0, NODE_HEIGHT),
+    },
+  }));
 }
 
 export const useCanvasStore = create<CanvasState>((set, get) => ({
@@ -200,7 +213,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       },
       projects: {
         ...projects,
-        [projectId]: { nodes, edges }
+        [projectId]: { nodes: makeRoomForDrawings(nodes), edges }
       },
       history: {
         ...history,
@@ -356,32 +369,6 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     });
   },
   
-  // Gives small components the size that shows the full picture, and moves all of them apart to fit
-  enlargeNodes: () => {
-    const { activeProjectId, projects } = get();
-    if (!activeProjectId) return;
-    get().pushState();
-
-    const project = projects[activeProjectId];
-    set({
-      projects: {
-        ...projects,
-        [activeProjectId]: {
-          ...project,
-          nodes: project.nodes.map((node) => ({
-            ...node,
-            position: { x: node.position.x * 1.5, y: node.position.y * 1.9 },
-            data: {
-              ...node.data,
-              width: Math.max(node.data.width ?? 0, NODE_WIDTH),
-              height: Math.max(node.data.height ?? 0, NODE_HEIGHT),
-            },
-          })),
-        },
-      },
-    });
-  },
-
   updateNodeData: (nodeId, data) => {
     const { activeProjectId, projects } = get();
     if (!activeProjectId) return;

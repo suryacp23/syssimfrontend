@@ -149,14 +149,79 @@
   box-shadow: 0 0 10px rgba(59, 130, 246, 0.1);
 }
 
-/* Colours of the machines drawn on the canvas nodes */
-.node-scene {
-  --scene-face: oklch(0.97 0 0);
-  --scene-line: oklch(0.72 0 0);
-  --scene-dim: oklch(0.86 0 0);
+/* The bench: canvas, machines and cables */
+:root {
+  --bench: oklch(0.97 0.004 250);
+  --bench-dot: oklch(0.85 0.01 250);
+  --scene-face: oklch(0.99 0.002 250);
+  --scene-line: oklch(0.7 0.015 250);
+  --scene-dim: oklch(0.86 0.01 250);
+  --cable: oklch(0.6 0.015 250);
+  --cable-edge: oklch(0.45 0.015 250);
+  --cable-shine: oklch(0.78 0.01 250);
+  --plug: oklch(0.5 0.015 250);
 }
-.dark .node-scene {
-  --scene-face: oklch(0.26 0 0);
-  --scene-line: oklch(0.52 0 0);
-  --scene-dim: oklch(0.36 0 0);
+.dark {
+  --background: oklch(0.17 0.012 255);
+  --card: oklch(0.215 0.014 255);
+  --popover: oklch(0.215 0.014 255);
+  --accent: oklch(0.29 0.018 255);
+  --muted: oklch(0.27 0.016 255);
+  --secondary: oklch(0.27 0.016 255);
+  --bench: oklch(0.17 0.012 255);
+  --bench-dot: oklch(0.29 0.016 255);
+  --scene-face: oklch(0.255 0.018 255);
+  --scene-line: oklch(0.54 0.02 255);
+  --scene-dim: oklch(0.37 0.018 255);
+  --cable: oklch(0.36 0.02 255);
+  --cable-edge: oklch(0.13 0.01 255);
+  --cable-shine: oklch(0.47 0.02 255);
+  --plug: oklch(0.52 0.02 255);
+}
+
+.react-flow__edge-path.cable {
+  stroke: var(--cable);
+  stroke-width: 5;
+}
+
+.cable-pulse {
+  stroke-dasharray: var(--pulse) 300;
+  animation: cable-pulse var(--travel) linear both;
+  animation-play-state: var(--play);
+}
+@keyframes cable-pulse {
+  from {
+    stroke-dashoffset: var(--pulse);
+  }
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+.react-flow__handle.socket {
+  /* Above the caption, which begins at the middle of the lower socket */
+  z-index: 20;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--scene-line);
+  background: var(--bench);
+  opacity: 0;
+  transition: opacity 150ms, border-color 150ms;
+}
+.react-flow__node:hover .socket,
+.react-flow__handle.socket.connectingfrom,
+.react-flow__handle.socket.connectingto {
+  opacity: 1;
+}
+.react-flow__handle.socket:hover {
+  border-color: #38bdf8;
+}
+
+/* Without motion, a cable in use lights up instead of carrying pulses */
+@media (prefers-reduced-motion: reduce) {
+  .cable-pulse {
+    animation: none;
+    stroke-dasharray: none;
+    opacity: 0.25;
+  }
 }
