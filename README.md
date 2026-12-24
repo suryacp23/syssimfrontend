@@ -1,95 +1,116 @@
-# System Design Simulator — Frontend (`syssimfrontend`)
+# System Design Simulator: frontend
 
-An interactive, visual distributed system design and simulation platform. Design architectures using an intuitive drag-and-drop canvas, configure real-world node behaviors (APIs, Load Balancers, Caches, Message Queues, Databases), and run discrete-event simulations with real-time metrics, bottleneck detection, and failure scenarios.
+Draw a system, send traffic through it, break parts of it, and see where it slows down or fails. The
+simulation runs entirely in the browser.
 
----
+![The editor](docs/images/editor.png)
 
-## 🚀 Features
+- **New here?** Read the **[user guide](docs/USER_GUIDE.md)**. It has a two-minute start and five exercises.
+- **Backend:** [systemdesignsim](https://github.com/suryacp23/systemdesignsim) stores accounts and
+  diagrams, and runs designs as real Docker containers.
 
-- **Interactive Canvas**: Drag-and-drop system design components powered by `@xyflow/react` (React Flow).
-- **Component Nodes**: client, API server, load balancer, Redis cache, queue, Kafka, CDN and database. Processing time, instance size, cache hit rate and network latency per edge are all adjustable.
-- **Load Generation**: virtual users that each send about one request a second, with constant, ramp-up, spike and wave patterns.
-- **Load Balancing**: round robin, weighted round robin (by instance size and replicas), least connections and random. Servers that are down are skipped.
-- **Discrete Event Simulation Engine**:
-  - A binary min-heap event queue and a virtual clock, so results do not depend on the speed of the browser.
-  - Limited workers and a bounded waiting line per node, so overload shows up as waiting, then dropped requests.
-  - Seeded random numbers: the same diagram and settings always give the same result.
-- **Chaos & Resilience**: crashed servers, databases, caches and queues, network delay and packet loss, against timeouts, retries with exponential backoff and jitter, and a circuit breaker per node.
-- **Auto-scaling**: replicas follow CPU use or queue depth, with cooldowns and an estimated monthly cost.
-- **Metrics**: throughput, median, p95 and p99 latency, cache hit ratio, per-node statistics, request traces, and recommendations at the end of a run.
-- **Export**: Docker Compose, Kubernetes manifests and a k6 load test.
-- **Project Management**: Save, load, duplicate, and manage system architectures.
+## What it does
 
----
+- **Drag-and-drop editor** for clients, API servers, load balancers, databases, Redis, queues, Kafka and
+  CDNs, with auto-save, undo and copy/paste.
+- **Simulation** of up to 5,000 users, with limited capacity, waiting lines and dropped requests.
+- **Load balancing**: round robin, weighted round robin, least connections and random, with health checks.
+- **Auto-scaling** on CPU or queue depth.
+- **Chaos**: crashed components, network delay and packet loss, against timeouts, retries and circuit breakers.
+- **Reports**: throughput, average, P95 and P99 latency, cache hit rate, cost, request traces and comparisons.
+- **Real Docker**: runs the design as real containers and shows their logs live.
+- **Export** to Docker Compose, Kubernetes and k6.
 
-## 🛠️ Tech Stack
+## Getting started
 
-- **Framework**: [Next.js](https://nextjs.org/) (React 19)
-- **Visual Graph / Canvas**: [@xyflow/react](https://reactflow.dev/)
-- **State Management**: [Zustand](https://github.com/pmndrs/zustand)
-- **Styling**: Tailwind CSS & Lucide Icons
-- **Simulation**: Custom Discrete Event Simulation (DES) Engine
-- **Tests**: Vitest (`npm test`)
-- **Language**: TypeScript
+You need **Node.js 20.9 or newer** and the [backend](https://github.com/suryacp23/systemdesignsim)
+running on port 8080.
 
----
+```bash
+git clone https://github.com/suryacp23/syssimfrontend.git
+cd syssimfrontend
+npm install
+npm run dev
+```
 
-## 🏁 Getting Started
+Open <http://localhost:3000> and register an account.
 
-### Prerequisites
+### Settings
 
-- Node.js (v18.17.0 or later recommended)
-- npm, pnpm, or yarn
+| Variable | Default | Meaning |
+|---|---|---|
+| `NEXT_PUBLIC_API_URL` | `http://localhost:8080` | Address of the backend |
 
-### Installation
+Put it in a `.env.local` file. It is read **when the app is built**, so rebuild after changing it. The
+backend must also allow this app's address, in `CORS_ALLOWED_ORIGINS`.
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/suryacp23/syssimfrontend.git
-   cd syssimfrontend
-   ```
+### Commands
 
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server |
+| `npm run build`, then `npm start` | Production build |
+| `npm test` | Tests of the simulation engine |
+| `npm run lint` | ESLint |
 
-3. Run the development server:
-   ```bash
-   npm run dev
-   ```
+## How the simulation works
 
-4. Open [http://localhost:3000](http://localhost:3000) in your browser.
+It is a **discrete-event simulation**. Time does not pass evenly; it jumps from one event to the next.
 
----
+1. Before a run, each virtual user's requests are put in a queue as events ("request 7 starts at 1,250 ms").
+2. The engine takes the earliest event, moves its **virtual clock** to that moment, and handles it. That
+   usually adds a new event, such as "arrives at the API at 1,650 ms".
+3. This repeats until every request has completed or failed.
 
-## 📁 Project Structure
+So results do not depend on how fast the computer is, and a delay is exact to the millisecond.
+
+```mermaid
+flowchart LR
+  G[Load generator] --> Q[(Event queue<br/>min-heap)]
+  Q -->|earliest event| E[Engine + virtual clock]
+  E --> N[Node: worker pool<br/>+ waiting line]
+  N -->|new events| Q
+  E --> F[Failures, retries,<br/>circuit breaker]
+  F -->|new events| Q
+  E --> M[Metrics] --> UI[Canvas and report]
+```
+
+| Decision | Why |
+|---|---|
+| Binary min-heap for events | Adding and taking the earliest are both O(log n), so 100,000 requests are no problem. |
+| Every component uses the same worker pool | Overload, waiting and dropping work the same way everywhere. |
+| Seeded random numbers | The same design gives comparable results, so two designs can be compared fairly. |
+| Each event knows which try it belongs to | After a timeout and a retry, late events of the first try are ignored. |
+| Latency is counted per millisecond value | P95 and P99 need no sorting of every request on each refresh. |
+
+## Where things are
 
 ```
 src/
-├── app/                  # Next.js App Router pages and layouts
-├── components/           # React UI components
-│   ├── canvas/           # Canvas workspace, sidebar, controls, custom nodes/edges
-│   ├── dashboard/        # Project management dialogs and cards
-│   ├── failure/          # Chaos engineering and failure panels
-│   ├── scaling/          # Auto-scaling and load configuration
-│   └── ui/               # Reusable UI primitives
-├── hooks/                # Custom React hooks (useSimulation, useMetrics)
-├── metrics/              # Metrics dashboard and request history
-├── simulation/           # Simulation core engine
-│   ├── engine/           # Event queue, virtual clock, seeded random numbers, engine
-│   ├── failure/          # Circuit breaker, retry backoff, node health
-│   ├── load/             # Traffic patterns, capacity, load balancing, cost
-│   ├── network/          # Network latency and packet models
-│   ├── nodes/            # Node-specific handlers (Client, API, Redis, DB, etc.)
-│   ├── request/          # Request generation and tracking
-│   ├── scheduler/        # Worker pool with a bounded queue
-│   └── types/            # TypeScript models and interfaces
-└── store/                # Zustand state stores (canvas, simulation, failure, metrics)
+├── app/            Pages: login, register, dashboard, editor
+├── components/     Canvas, panels and dialogs
+├── simulation/     The engine. It has no React in it.
+│   ├── engine/     Event queue, virtual clock, random numbers, main loop
+│   ├── nodes/      What each component does with a request
+│   ├── scheduler/  Worker pool with a waiting line
+│   ├── load/       Traffic, capacity, load balancing, cost
+│   ├── failure/    Circuit breaker, retry delays, node health
+│   └── network/    Lines between components
+├── metrics/        Collecting numbers, charts and the report
+├── store/          Zustand stores
+└── lib/            API client, exports, Docker mirroring
 ```
 
----
+**To add a component:** add its type to `types/node.ts`, its default time and capacity to
+`simulation/load/`, a class in `simulation/nodes/` that extends `WorkerNode`, a case in
+`SimulationEngine.createSimNode`, and an icon in `CanvasSidebar` and `CustomNode`.
 
-## 📄 License
+Built with Next.js 16, React 19, TypeScript, React Flow, Zustand, Tailwind CSS, Recharts and Vitest.
+
+## Known limits
+
+See [What it does not model](docs/USER_GUIDE.md#what-it-does-not-model) in the user guide.
+
+## License
 
 MIT
