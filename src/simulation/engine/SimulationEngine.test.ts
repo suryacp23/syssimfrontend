@@ -87,6 +87,17 @@ describe('a healthy run', () => {
     expect(processed('client')).toBeLessThan(50);
   });
 
+  it('records requests from the whole run, so that late failures can be looked at', () => {
+    load(100, 10);
+    run(chain, chainEdges, (now) => {
+      if (now >= 8000) config({ databaseDown: true });
+    });
+    const { requests } = useSimulationStore.getState();
+    expect(requests).toHaveLength(200);
+    expect(requests.some((r) => r.status === 'FAILED')).toBe(true);
+    expect(requests.every((r) => r.logs.length > 0)).toBe(true);
+  });
+
   it('estimates a monthly cost', () => {
     run(chain, chainEdges);
     expect(useScalingStore.getState().estimatedMonthlyCost).toBe(60); // API 20 + database 40

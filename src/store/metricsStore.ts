@@ -54,6 +54,8 @@ export interface SimulationRun {
   metrics: AggregateMetrics;
   nodeMetrics: Record<string, NodeMetricsSummary>;
   recommendations: PerformanceRecommendation[];
+  /** Estimated cost a month. A Docker run has none. */
+  cost?: number;
 }
 
 export interface MetricAlert {
@@ -83,7 +85,7 @@ interface MetricsState {
   toggleFullDashboard: (open?: boolean) => void;
   addAlert: (alert: Omit<MetricAlert, 'id'>) => void;
   clearAlerts: () => void;
-  saveRun: (projectName: string) => void;
+  saveRun: (projectName: string, cost: number) => void;
   addSnapshotRun: (run: SimulationRun) => void;
   clearPastRuns: () => void;
   resetMetrics: () => void;
@@ -146,7 +148,7 @@ export const useMetricsStore = create<MetricsState>((set, get) => ({
     set({ alerts: [] });
   },
 
-  saveRun: (projectName) => {
+  saveRun: (projectName, cost) => {
     const { metrics, nodeMetrics, recommendations } = get();
     const run: SimulationRun = {
       id: `run-${Date.now()}`,
@@ -155,6 +157,7 @@ export const useMetricsStore = create<MetricsState>((set, get) => ({
       metrics: { ...metrics },
       nodeMetrics: { ...nodeMetrics },
       recommendations: [...recommendations],
+      cost,
     };
     set((state) => ({
       pastRuns: [...state.pastRuns, run].slice(-5),

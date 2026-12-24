@@ -91,7 +91,7 @@ export function SimulationDashboard() {
         <RequestDetail request={selected} nameOf={nameOf} onClose={() => setSelectedRequestId(null)} />
       ) : (
         <section className="flex min-h-40 flex-1 flex-col">
-          <h3 className="mb-1 text-sm font-semibold">First requests</h3>
+          <h3 className="mb-1 text-sm font-semibold">Recorded requests</h3>
           <div className="-mx-2 min-h-0 flex-1 overflow-y-auto">
             {requests.map((request) => (
               <button

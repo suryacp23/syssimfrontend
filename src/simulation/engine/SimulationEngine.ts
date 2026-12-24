@@ -40,7 +40,7 @@ import { NodeRegistry } from './NodeRegistry';
 import { Random } from './Random';
 import { VirtualClock } from './VirtualClock';
 
-/** Only the first requests are listed and logged one by one. The rest count in the metrics only. */
+/** So many requests, spread over the whole run, are listed and logged. The rest only count in the metrics. */
 const MAX_UI_REQUESTS = 200;
 /** Pulses shown in one cable at a time, evenly spread. More would melt into one line of light. */
 const MAX_PULSES_PER_EDGE = 5;
@@ -135,15 +135,16 @@ export class SimulationEngine {
       this.clientId
     );
 
+    const every = Math.ceil(events.length / MAX_UI_REQUESTS);
     events.forEach((event, index) => {
-      const request = RequestFactory.create(event.requestId, event.time, index < MAX_UI_REQUESTS);
+      const request = RequestFactory.create(event.requestId, event.time, index % every === 0);
       this.requests.set(request.id, request);
       this.scheduleEvent(event);
     });
     this.openRequests = events.length;
     useSimulationStore
       .getState()
-      .setRequests([...this.requests.values()].slice(0, MAX_UI_REQUESTS).map((r) => ({ ...r })));
+      .setRequests([...this.requests.values()].filter((r) => r.isUIVisible).map((r) => ({ ...r })));
   }
 
   private createSimNode(node: SystemNode): BaseNode {

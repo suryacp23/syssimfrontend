@@ -33,7 +33,7 @@ export class LoadBalancerNode extends WorkerNode {
       this.engine.failRequest(request, 'circuitOpen', 'No healthy servers behind the Load Balancer.', this.nodeId);
       return;
     }
-    this.log(request, `Sent to ${this.engine.getNodeName(target.id)} (${algo}).`);
+    this.log(request, `Sent to ${this.engine.getNodeName(target.id)}, by ${algo.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`)}.`);
     this.lastTargetId = target.id;
     target.link.transmit(request);
   }

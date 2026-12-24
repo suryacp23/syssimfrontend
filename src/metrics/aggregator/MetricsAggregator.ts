@@ -117,7 +117,7 @@ class MetricsAggregatorClass {
         
         // Alert check: High Database/API Latency
         if (event.nodeType === 'database' && event.latency > 70) {
-          this.triggerAlert('warning', `High Database Latency detected at ${event.nodeName} (${event.latency}ms)`, `db-latency-${event.nodeId}-${second}`, second);
+          this.triggerAlert('warning', `${event.nodeName} became slow (${event.latency} ms)`, `db-latency-${event.nodeId}`, second);
         }
         break;
 
@@ -135,12 +135,12 @@ class MetricsAggregatorClass {
 
       case 'QueueDropped':
         this.nodeTracker.registerDrop(event.nodeId, event.nodeName);
-        this.triggerAlert('error', `Queue capacity exceeded! Request dropped at ${event.nodeName}`, `queue-drop-${event.nodeId}-${second}`, second);
+        this.triggerAlert('error', `${event.nodeName} is full and turns requests away`, `queue-drop-${event.nodeId}`, second);
         break;
 
       case 'RequestTimeout':
         this.timeoutCount += 1;
-        this.triggerAlert('warning', `Request Timeout occurred`, `timeout-${event.requestId}`, second);
+        this.triggerAlert('warning', 'Requests began to time out', 'timeout', second);
         break;
         
       case 'RequestRetried':
@@ -149,13 +149,13 @@ class MetricsAggregatorClass {
 
       case 'CircuitOpened':
         this.circuitBreakerTrips += 1;
-        this.triggerAlert('error', `Circuit Breaker OPEN for ${event.nodeName}!`, `circuit-${event.nodeId}-${second}`, second);
+        this.triggerAlert('error', `Circuit breaker opened for ${event.nodeName}`, `circuit-${event.nodeId}-${second}`, second);
         break;
 
       case 'ScaleOut':
         this.triggerAlert(
           'info',
-          `Scaled OUT ${event.nodeName}${event.replicas ? ` to ${event.replicas} replicas` : ''}`,
+          `${event.nodeName} grew to ${event.replicas ?? 'more'} copies`,
           `scale-out-${event.nodeId}-${second}-${event.replicas ?? 0}`,
           second
         );
@@ -164,7 +164,7 @@ class MetricsAggregatorClass {
       case 'ScaleIn':
         this.triggerAlert(
           'info',
-          `Scaled IN ${event.nodeName}${event.replicas ? ` back to ${event.replicas} replica(s)` : ''}`,
+          `${event.nodeName} shrank to ${event.replicas ?? 'fewer'} ${event.replicas === 1 ? 'copy' : 'copies'}`,
           `scale-in-${event.nodeId}-${second}-${event.replicas ?? 0}`,
           second
         );
@@ -225,7 +225,7 @@ class MetricsAggregatorClass {
     // 4. Alert check: cache hit ratio drops below 50%
     if (cacheStats.hits + cacheStats.misses >= 5 && cacheStats.hitRatio < 50) {
       const second = Math.floor(this.currentVirtualTime / 1000);
-      this.triggerAlert('warning', `Cache Hit Ratio is low: ${cacheStats.hitRatio}% (Below 50%)`, 'cache-hit-low', second);
+      this.triggerAlert('warning', `Few cache hits (${cacheStats.hitRatio}%)`, 'cache-hit-low', second);
     }
 
     const successRate = this.completedRequests + this.failedRequests > 0
