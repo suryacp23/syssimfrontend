@@ -132,43 +132,42 @@ export function RealSandboxDialog({ open, onOpenChange }: RealSandboxDialogProps
     };
   }, [run, activeProjectId, projects]);
 
-  // Separate read-only log polling so container terminals never block or affect the live run.
+  const latestRef = useRef({ run, canvas: activeProjectId ? projects[activeProjectId] : undefined });
   useEffect(() => {
-    if (!run || (!open && !ACTIVE_STATES.has(run.state))) return;
-    const activeRun = ACTIVE_STATES.has(run.state);
-    let active = true;
+    latestRef.current = { run, canvas: activeProjectId ? projects[activeProjectId] : undefined };
+  }, [run, activeProjectId, projects]);
 
-    const fetchLogs = () => {
-      sandboxService
-        .getLogs(run.runId)
-        .then((logs) => {
-          if (!active) return;
-          setServiceLogs(logs);
-          const canvasData = activeProjectId ? projects[activeProjectId] : undefined;
-          if (canvasData) {
-            syncLiveDockerToCanvas(
-              run,
-              logs,
-              canvasData.nodes,
-              canvasData.edges,
-              mirrorTrackerRef.current
-            );
-          }
-        })
-        .catch(() => {
-          // Read-only view: ignore errors without disrupting simulation
-        });
+  const runId = run?.runId;
+  const isActiveRun = run !== null && ACTIVE_STATES.has(run.state);
+
+  // Reads the container logs, one request at a time. It must not depend on `run` itself: that
+  // changes every second, and reading the logs takes longer, so no answer would ever be used.
+  useEffect(() => {
+    if (!runId || (!open && !isActiveRun)) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const fetchLogs = async () => {
+      try {
+        const logs = await sandboxService.getLogs(runId);
+        if (!active) return;
+        setServiceLogs(logs);
+        const { run: latest, canvas } = latestRef.current;
+        if (latest && canvas) {
+          syncLiveDockerToCanvas(latest, logs, canvas.nodes, canvas.edges, mirrorTrackerRef.current);
+        }
+      } catch {
+        // Read-only view: a failed read must not disturb the run. The next one may work.
+      }
+      if (active && isActiveRun) timer = setTimeout(fetchLogs, 1500);
     };
 
     fetchLogs();
-    if (!activeRun) return;
-
-    const timer = setInterval(fetchLogs, 1500);
     return () => {
       active = false;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
-  }, [open, run, showTerminals, activeProjectId, projects]);
+  }, [open, runId, isActiveRun]);
 
   const handleStart = async () => {
     const data = activeProjectId ? projects[activeProjectId] : undefined;

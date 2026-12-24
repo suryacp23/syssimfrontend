@@ -212,7 +212,8 @@ export function generateDockerCompose(input: ExportInput): string {
         '      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-sim_queue}',
         '      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:?Set RABBITMQ_PASS in .env}',
         '    healthcheck:',
-        '      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]',
+        // Not rabbitmq-diagnostics: run before the server is up, it can break the server's cookie file.
+        '      test: ["CMD", "nc", "-z", "127.0.0.1", "5672"]',
         '      interval: 15s',
         '      timeout: 5s',
         '      retries: 5'

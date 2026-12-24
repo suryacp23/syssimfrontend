@@ -15,6 +15,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
+const AUTO_SAVE_DELAY_MS = 2000;
+
 export function CanvasToolbar() {
   const { zoomIn, zoomOut, fitView, deleteElements } = useReactFlow();
   const { activeProjectId, projects, undo, redo, history, isDirty, setDirty } = useCanvasStore();
@@ -36,7 +38,7 @@ export function CanvasToolbar() {
 
   const dirty = activeProjectId ? isDirty[activeProjectId] : false;
 
-  const handleSave = useCallback(() => {
+  const handleSave = useCallback((isAutoSave = false) => {
     if (!activeProjectId) return;
     if (saveDiagramMutation.isPending) return;
     
@@ -47,8 +49,11 @@ export function CanvasToolbar() {
       { projectId: activeProjectId, diagram: projectData },
       {
         onSuccess: () => {
-          setDirty(activeProjectId, false);
-          toast.success("Diagram saved successfully");
+          // Anything changed while this save was on its way still has to be saved.
+          if (useCanvasStore.getState().projects[activeProjectId] === projectData) {
+            setDirty(activeProjectId, false);
+          }
+          if (!isAutoSave) toast.success("Diagram saved successfully");
         },
         onError: () => {
           toast.error("Failed to save diagram");
@@ -70,16 +75,24 @@ export function CanvasToolbar() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleSave]);
 
-  // Debounced auto-save: saves 15 seconds after the last edit when dirty
+  // Auto-save shortly after the last edit
   useEffect(() => {
     if (!activeProjectId || !dirty || saveDiagramMutation.isPending) return;
 
     const timer = setTimeout(() => {
-      handleSave();
-    }, 15000);
+      handleSave(true);
+    }, AUTO_SAVE_DELAY_MS);
 
     return () => clearTimeout(timer);
   }, [dirty, activeProjectId, handleSave, saveDiagramMutation.isPending]);
+
+  // Closing the tab before the save would lose the last edits, so let the browser ask first
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
   const shortcuts = [
     { label: "Save Canvas", keys: ["⌘/Ctrl", "S"] },
@@ -147,7 +160,7 @@ export function CanvasToolbar() {
         size="sm"
         className="gap-2 transition-colors cursor-pointer"
         disabled={saveDiagramMutation.isPending || !activeProjectId || !dirty}
-        onClick={handleSave}
+        onClick={() => handleSave()}
         title="Save Diagram (Ctrl+S)"
       >
         {saveDiagramMutation.isPending ? (
