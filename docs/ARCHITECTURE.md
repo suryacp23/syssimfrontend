@@ -228,7 +228,7 @@ changes and passes them on a few times a second. Other limits that keep the page
   counts, so nothing has to sort every request again on each refresh.
 - **200 requests in detail.** Only the first 200 have their own log. The others count in the metrics and
   are then forgotten, which keeps memory in check.
-- **20 dots per line.** More would only slow the browser down.
+- **5 pulses per cable**, evenly spread. More would melt into one line of light.
 
 ### The pictures on the components
 
@@ -240,13 +240,16 @@ busy, which server was picked). GSAP moves the **parts**, and React does not run
 - That sets the **speed** of the machine, which eases in and out. An idle machine stands still and costs nothing.
 - Someone who has asked their system for less motion sees the state without the movement.
 
+**Cables** are SVG paths. A pulse is a short dash that CSS moves along the path, for exactly as long as the
+request travels in the simulation, so it arrives when the request does.
+
 This is SVG and not three.js on purpose. A browser allows only about 16 WebGL views on one page, and the
 simulation needs the time that drawing in 3D would take.
 
 | Store | What it holds |
 |---|---|
 | `canvasStore` | Diagrams, selection, undo history, unsaved changes |
-| `simulationStore` | State of the run, listed requests, counters, moving dots |
+| `simulationStore` | State of the run, listed requests, counters, pulses in the cables |
 | `scalingStore` | Traffic, load balancing, scaling rules, replicas, cost |
 | `failureStore` | Chaos settings, components switched off by hand, and the health of each one |
 | `metricsStore` | Results, history, alerts, snapshots |

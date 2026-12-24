@@ -24,19 +24,18 @@ This takes about two minutes.
 1. **Create an account** on the Register page. You land on your projects.
 2. Click **New Project**, give it a name, and open it.
 3. **Drag** a **Client**, an **API Server** and a **Database** from the left onto the canvas, one below the other.
-4. **Connect them.** Drag from the dot at the bottom of the Client to the dot at the top of the API Server.
+4. **Connect them.** Point at the Client, and drag a cable from the socket below it to the socket on top of the API Server.
    Then do the same from the API Server to the Database.
 5. Click **Run Simulation**.
 
 Each component shows itself at work: lights are busy workers, a needle points at the server the load
-balancer picks, memory cells flash green for a cache hit. Blue dots are requests on their way. When you see **Report Ready**, all 1,000 requests have finished.
-Click **Show Report Dashboard** for the details.
+balancer picks, memory cells flash green for a cache hit. The pulses of light in the cables are requests on their way, in the colour of the component that sent them. When you see **Report Ready**, all 1,000 requests have finished.
+Click **Full report** for the details.
 
 ![The editor](images/editor.png)
 
-Hover over a component while nothing is running, and it shows you what it does.
-
-Drawings made with an older version have small boxes. Click **Show details** at the top to enlarge them.
+Hover over a component while nothing is running, and it shows you what it does. During a run, the parts list
+makes way for the canvas and comes back when you reset.
 
 Your drawing is saved about two seconds after each change. The label next to the project name shows
 **Saved** or **Unsaved Changes**.
@@ -73,8 +72,8 @@ Click a component to change it on the right.
 | **Instance Size** | Medium does 2 times and Large 4 times as much at once. It costs more too. |
 | **Cache Hit Rate** | Redis and CDN only: how often the answer is already there. |
 
-Click a **line** to change its **Network Latency**. It is 400 ms at first, so that you can see the dots
-move. For realistic numbers inside one data centre, use 1 to 5 ms.
+Click a **cable** to change its **Network Latency**. It is 400 ms at first, so that you can see the pulses
+travel. For realistic numbers inside one data centre, use 1 to 5 ms.
 
 ### How much each one can handle
 
@@ -147,8 +146,9 @@ For everything else, click **Chaos**. You can change these before or **during** 
 
 ## Reading the results
 
-During a run, the border of a component shows how full it is: green, amber from 60%, red from 90%. Below its
-name you read what it is doing, such as *98/s, 31% hits* or *Full, 42 waiting*. A grey picture means it is down.
+The lamp next to a name shows how full the component is: green, amber from 60%, red from 90%. Below the name you
+read what it is doing, such as *98/s, 31% hits* or *Full, 42 waiting*. Orange dots beside a machine are requests
+waiting in line. A grey machine is down.
 
 ![A simulation running](images/running.png)
 
