@@ -6,6 +6,7 @@ simulation runs entirely in the browser.
 ![The editor](docs/images/editor.png)
 
 - **New here?** Read the **[user guide](docs/USER_GUIDE.md)**. It has a two-minute start and five exercises.
+- **How it is built:** the [architecture](docs/ARCHITECTURE.md), with diagrams and the reasons behind them.
 - **Backend:** [systemdesignsim](https://github.com/suryacp23/systemdesignsim) stores accounts and
   diagrams, and runs designs as real Docker containers.
 
