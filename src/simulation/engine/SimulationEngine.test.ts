@@ -5,6 +5,7 @@ import { useFailureStore } from '@/store/failureStore';
 import { useMetricsStore } from '@/store/metricsStore';
 import { useScalingStore } from '@/store/scalingStore';
 import { useSimulationStore } from '@/store/simulationStore';
+import { DEFAULT_PROCESSING_MS } from '../load/defaults';
 import { DEFAULT_SCALING_POLICY } from '../load/ScalingPolicy';
 import { SimulationEngine } from './SimulationEngine';
 
@@ -219,6 +220,58 @@ describe('caching', () => {
     const { metrics } = run(nodes(0), edges('client>api', 'api>cache', 'api>db'));
     expect(metrics.failedRequests).toBe(0);
     expect(processed('db')).toBe(50);
+  });
+});
+
+describe('several connections', () => {
+  const services = [node('client', 'client'), node('api', 'api'), node('db', 'database'), node('queue', 'queue'), node('mail', 'api')];
+  const links = edges('client>api', 'api>db', 'api>queue', 'queue>mail');
+
+  it('calls every connected service, one after another', () => {
+    const { metrics } = run(services, links);
+    expect(metrics).toMatchObject({ totalRequests: 50, completedRequests: 50, activeRequests: 0 });
+    expect(['api', 'db', 'queue', 'mail'].map(processed)).toEqual([50, 50, 50, 50]);
+    // Each with its 10ms edge: API 25, database 60, the queue, mail service 25
+    expect(metrics.minLatency).toBe(25 + 60 + 10 + DEFAULT_PROCESSING_MS.queue + 25);
+  });
+
+  it('fails the request when one of the services is down, and starts over on a retry', () => {
+    useFailureStore.getState().toggleNodeDown('mail');
+    config({ retryCount: 1 });
+    expect(run(services, links).metrics).toMatchObject({ completedRequests: 0, failedRequests: 50, retryCount: 50 });
+    expect([processed('api'), processed('db')]).toEqual([100, 100]);
+  });
+
+  it('skips the database after a cache hit, but still calls the other services', () => {
+    const nodes = (cacheHitRate: number) => [...services, node('cache', 'redis', { cacheHitRate })];
+    const withCache = [...edges('api>cache'), ...links];
+    expect(run(nodes(100), withCache).metrics.failedRequests).toBe(0);
+    expect([processed('db'), processed('queue')]).toEqual([0, 50]);
+    expect(run(nodes(0), withCache).metrics.failedRequests).toBe(0);
+    expect([processed('db'), processed('queue')]).toEqual([50, 50]);
+  });
+
+  it('reads the database once when the cache and the API are both linked to it', () => {
+    const nodes = [...chain, node('cache', 'redis', { cacheHitRate: 0 })];
+    expect(run(nodes, edges('client>api', 'api>cache', 'api>db', 'cache>db')).metrics.failedRequests).toBe(0);
+    expect(processed('db')).toBe(50);
+  });
+
+  it('sends a queued message to one consumer, and a Kafka event to all', () => {
+    const withBroker = (type: string) => {
+      run([node('client', 'client'), node('broker', type), node('a', 'api'), node('b', 'api')], edges('client>broker', 'broker>a', 'broker>b'));
+      return [processed('a'), processed('b')];
+    };
+    expect(withBroker('queue')).toEqual([25, 25]);
+    expect(withBroker('kafka')).toEqual([50, 50]);
+  });
+
+  it('goes back to the caller for services nested behind other services', () => {
+    const nodes = ['a', 'b', 'c', 'd'].map((id) => node(id, 'api'));
+    run([node('client', 'client'), ...nodes], edges('client>a', 'a>b', 'b>c', 'a>d'));
+    expect(['a', 'b', 'c', 'd'].map(processed)).toEqual([50, 50, 50, 50]);
+    const [first] = useSimulationStore.getState().requests;
+    expect(first.path).toEqual(['client', 'a', 'b', 'c', 'a', 'd']);
   });
 });
 

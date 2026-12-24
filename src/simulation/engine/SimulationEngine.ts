@@ -44,8 +44,8 @@ import { VirtualClock } from './VirtualClock';
 const MAX_UI_REQUESTS = 200;
 /** Pulses shown in one cable at a time, evenly spread. More would melt into one line of light. */
 const MAX_PULSES_PER_EDGE = 5;
-/** A request that passes this many nodes is going round in a circle. */
-const MAX_HOPS = 50;
+/** A request that takes this many steps is going round in a circle. */
+const MAX_HOPS = 100;
 
 export class SimulationEngine {
   private readonly clock = new VirtualClock();
@@ -62,6 +62,8 @@ export class SimulationEngine {
   /** The node each request is at, and the node it is travelling to. It is never in both. */
   private atNode = new Map<string, string>();
   private inTransit = new Map<string, string>();
+  /** The calls components still have to make for a request, the innermost component last. */
+  private pendingCalls = new Map<string, { callerId: string; links: NetworkLink[] }[]>();
   private activeCounts: Record<string, number> = {};
   private transitCounts: Record<string, number> = {};
   private processedCounts: Record<string, number> = {};
@@ -87,6 +89,7 @@ export class SimulationEngine {
     this.openRequests = 0;
     this.atNode.clear();
     this.inTransit.clear();
+    this.pendingCalls.clear();
     this.activeCounts = {};
     this.transitCounts = {};
     this.processedCounts = {};
@@ -314,6 +317,7 @@ export class SimulationEngine {
   public failRequest(request: SimRequest, kind: FailureKind, message: string, nodeId?: string): void {
     const now = this.clock.now();
     this.registry.get(this.atNode.get(request.id) ?? '')?.cancel(request);
+    this.pendingCalls.delete(request.id);
     this.leaveNode(request);
     this.leaveTransit(request);
 
@@ -350,10 +354,54 @@ export class SimulationEngine {
     });
   }
 
+  // --- One request, several services ----------------------------------------------------------
+
+  /** Sends the request to each link, one after another. It is answered when all of them have answered. */
+  public callAll(request: SimRequest, callerId: string, links: NetworkLink[]): void {
+    const calls = this.pendingCalls.get(request.id) ?? [];
+    calls.push({ callerId, links: [...links] });
+    this.pendingCalls.set(request.id, calls);
+    this.makeNextCall(request);
+  }
+
+  /** Goes back to the last component with a call left to make, and makes it. */
+  private makeNextCall(request: SimRequest): boolean {
+    const calls = this.pendingCalls.get(request.id) ?? [];
+    while (calls.length > 0) {
+      const { callerId, links } = calls[calls.length - 1];
+      const link = links.shift();
+      if (link) {
+        if (request.path[request.path.length - 1] !== callerId) request.path.push(callerId);
+        link.transmit(request);
+        return true;
+      }
+      calls.pop();
+    }
+    this.pendingCalls.delete(request.id);
+    return false;
+  }
+
+  /** Whether the component that made the last call has more to make. */
+  public hasCallsLeft(request: SimRequest): boolean {
+    return (this.pendingCalls.get(request.id)?.at(-1)?.links.length ?? 0) > 0;
+  }
+
+  /** The cache gave the answer, so whoever asked it does not read the database any more. */
+  public skipDatabaseCalls(request: SimRequest): void {
+    const last = this.pendingCalls.get(request.id)?.at(-1);
+    if (last) last.links = last.links.filter((link) => this.getNodeType(link.getTargetNodeId()) !== 'database');
+  }
+
+  /** A component answered, or the request failed for good. */
   public completeRequest(request: SimRequest, status: RequestState, message: string, nodeId: string): void {
     if (isFinished(request)) return;
     this.leaveNode(request);
     this.leaveTransit(request);
+    if (status === RequestState.COMPLETED && this.pendingCalls.has(request.id)) {
+      if (this.hasCallsLeft(request)) this.log(request, nodeId, message);
+      if (this.makeNextCall(request)) return;
+    }
+    this.pendingCalls.delete(request.id);
 
     const now = this.clock.now();
     request.status = status;

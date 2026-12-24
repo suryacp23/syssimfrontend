@@ -1,4 +1,3 @@
-import { RequestState } from '../request/RequestState';
 import type { SimRequest } from '../request/SimRequest';
 import { BaseNode } from './BaseNode';
 
@@ -9,9 +8,7 @@ export class ClientNode extends BaseNode {
     this.engine.startTimeout(request);
     this.engine.nodeFinished(request, this.nodeId, 0);
 
-    const link = this.outgoingLinks[0];
-    if (link) link.transmit(request);
-    else this.finish(request, RequestState.COMPLETED, 'Completed at Client (no outgoing links).');
+    this.callAll(request, 'Answered. Nothing is connected to the client.');
   }
 
   public cancel(): void {

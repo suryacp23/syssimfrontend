@@ -1,5 +1,4 @@
 import type { SimulationEngine } from '../engine/SimulationEngine';
-import { RequestState } from '../request/RequestState';
 import type { SimRequest } from '../request/SimRequest';
 import { WorkerNode, type NodeSettings } from './WorkerNode';
 
@@ -12,8 +11,6 @@ export class DatabaseNode extends WorkerNode {
   }
 
   protected next(request: SimRequest): void {
-    const link = this.outgoingLinks[0];
-    if (link) link.transmit(request);
-    else this.finish(request, RequestState.COMPLETED, 'Completed at Database.');
+    this.callAll(request, 'Answered.');
   }
 }

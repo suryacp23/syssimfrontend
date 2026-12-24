@@ -8,7 +8,7 @@ export class CDNNode extends WorkerNode {
       this.finish(request, RequestState.COMPLETED, 'Served from CDN.');
       return;
     }
-    const origin = this.outgoingLinks[0];
+    const origin = this.takeTurn();
     if (origin) origin.transmit(request);
     else this.finish(request, RequestState.FAILED, 'CDN miss, and no origin is connected.');
   }

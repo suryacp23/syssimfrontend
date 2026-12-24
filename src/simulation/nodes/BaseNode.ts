@@ -5,6 +5,7 @@ import type { NetworkLink } from '../network/NetworkLink';
 
 export abstract class BaseNode {
   protected outgoingLinks: NetworkLink[] = [];
+  private turn = 0;
 
   constructor(
     protected readonly nodeId: string,
@@ -60,6 +61,24 @@ export abstract class BaseNode {
 
   protected finish(request: SimRequest, status: RequestState, message: string): void {
     this.engine.completeRequest(request, status, message, this.nodeId);
+  }
+
+  /** Calls everything it is connected to, one after another, caches first. With no links, it answers itself. */
+  protected callAll(request: SimRequest, answer: string): void {
+    if (this.outgoingLinks.length === 0) {
+      this.finish(request, RequestState.COMPLETED, answer);
+      return;
+    }
+    const isCache = (link: NetworkLink) => this.engine.getNodeType(link.getTargetNodeId()) === 'redis';
+    const links = [...this.outgoingLinks.filter(isCache), ...this.outgoingLinks.filter((link) => !isCache(link))];
+    this.engine.callAll(request, this.nodeId, links);
+  }
+
+  /** Takes turns between the links, and passes over components that are down. */
+  protected takeTurn(): NetworkLink | undefined {
+    const up = this.outgoingLinks.filter((link) => this.engine.isAccepting(link.getTargetNodeId()));
+    const links = up.length > 0 ? up : this.outgoingLinks;
+    return links[this.turn++ % links.length];
   }
 
   protected name(): string {
