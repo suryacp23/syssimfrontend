@@ -152,22 +152,24 @@ waiting in line. A grey machine is down.
 
 ![A simulation running](images/running.png)
 
-After the run, open the **report dashboard**.
+After the run, click **Full report**. It starts with the result in one sentence, and names the component that
+explains it.
 
 ![The report](images/report.png)
 
 | Number | What it tells you |
 |---|---|
-| **Success rate** | How many requests got an answer. Look at this first. |
+| **Succeeded** | How many requests got an answer. Look at this first. |
 | **Average latency** | The usual waiting time. It can hide problems. |
 | **P95 / P99** | 95% (or 99%) of requests were at least this fast. If these are far above the average, some users wait much longer than others. |
-| **Throughput** | Requests finished per second. |
-| **Est. monthly cost** | A rough figure for comparing two designs. It is not a cloud price. |
+| **Most in a second** | The most requests finished in one second. |
+| **Cost a month** | A rough figure for comparing two designs. It is not a cloud price. |
 
-The other tabs show each component on its own, the path of single requests, and a comparison of runs.
+Below that, a table shows what each component did, with the one that turned requests away at the top. The
+**Requests** tab follows single requests step by step, and shows where their time went.
 
-**To compare two designs:** run the first, click **Capture Snapshot**, change something, run again, and
-open **Snapshot Comparison**. The same design and settings always give nearly the same result, so a
+**To compare two designs:** run the first, click **Save to compare**, change something, run again, and
+open the **Compare** tab. The best value in each column is green. The same design and settings always give nearly the same result, so a
 difference comes from your change.
 
 ---

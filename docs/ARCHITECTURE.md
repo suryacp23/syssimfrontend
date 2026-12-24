@@ -226,8 +226,8 @@ changes and passes them on a few times a second. Other limits that keep the page
 
 - **Percentiles from counts.** Latencies are counted per millisecond value. P95 and P99 come from those
   counts, so nothing has to sort every request again on each refresh.
-- **200 requests in detail.** Only the first 200 have their own log. The others count in the metrics and
-  are then forgotten, which keeps memory in check.
+- **200 requests in detail.** They are spread over the whole run, so late failures can be looked at too. The
+  others count in the metrics and are then forgotten, which keeps memory in check.
 - **5 pulses per cable**, evenly spread. More would melt into one line of light.
 
 ### The pictures on the components
